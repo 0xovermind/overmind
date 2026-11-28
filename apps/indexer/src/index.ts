@@ -28,6 +28,7 @@ import { applyLiftGraduations, liftGraduated, syncLiftProgress } from './liftfun
 import { checkWatched } from './watch';
 import { checkWalletWatch } from './wallet-watch';
 import { agentCall } from './ai-agent';
+import { leagueTick } from './council';
 import { arenaSync, coexitAlerts } from './agents/arena';
 import { exitAlarm, launchReports } from './agents/radar';
 import { refreshSmartSets } from './hive';
@@ -629,6 +630,18 @@ export default {
         if (posted) console.log(`overmind_ai call: ${posted}`);
       } catch (err) {
         console.error('overmind_ai call failed', err);
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+    }
+    // Every 30 minutes (at :23 and :53): the AI League: a few councils refreshed, agents post calls (council.ts).
+    if (minute % 30 === 23) {
+      const sql = postgres(dbUrl(env), { max: 1, fetch_types: false, prepare: false });
+      try {
+        const posted = await leagueTick(sql, env as typeof env & { DEEPSEEK_API_KEY?: string });
+        if (posted.length) console.log(`ai league: ${posted.join(', ')}`);
+      } catch (err) {
+        console.error('ai league failed', err);
       } finally {
         await sql.end({ timeout: 5 });
       }

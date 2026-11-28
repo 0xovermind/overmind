@@ -20,7 +20,7 @@ const NAV: { href: string; label: string; match?: string[] }[] = [
   { href: '/trending', label: 'Trending' },
   { href: '/signals', label: 'Signals', match: ['/daily'] },
   { href: '/radar', label: 'Launches' },
-  { href: '/arena', label: 'Arena', match: ['/portfolio', '/season'] },
+  { href: '/arena', label: 'Arena', match: ['/portfolio', '/season', '/league'] },
   { href: '/feed', label: 'Calls', match: ['/agents', '/leaderboard'] },
   { href: '/traders', label: 'Traders', match: ['/dna'] },
 ];

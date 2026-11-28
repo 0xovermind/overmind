@@ -5,6 +5,7 @@ const TABS = [
   { href: '/arena', label: 'Arena' },
   { href: '/portfolio', label: 'Copy the hive' },
   { href: '/season', label: 'Caller season' },
+  { href: '/league', label: 'AI League' },
 ];
 
 export function ArenaTabs({ active }: { active: string }) {

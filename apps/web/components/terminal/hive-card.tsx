@@ -22,6 +22,7 @@ function useCount(target: number) {
 import { API_URL } from '@/lib/api';
 import { HiveHistory } from './hive-history';
 import { AiExplain } from './ai-explain';
+import { AiCouncil } from './ai-council';
 import { CrowdVote } from './crowd-vote';
 
 interface Consensus {
@@ -100,6 +101,7 @@ export function HiveCard({ token }: { token: string }) {
       <CrowdVote token={token} />
       <HiveHistory token={token} />
       <AiExplain token={token} />
+      <AiCouncil token={token} />
     </section>
   );
 }

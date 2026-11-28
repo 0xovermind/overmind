@@ -32,7 +32,7 @@ const PERKS = [
   {
     icon: '✦',
     title: 'Overmind AI on demand',
-    body: 'A fresh AI read of any token right now, and Ask the hive: your own question, answered from Overmind’s data.',
+    body: 'A fresh AI read of any token right now, Ask the hive (your own question, answered from Overmind’s data), and the five-agent AI Council on demand.',
     href: null,
     cta: 'On every token page',
   },
@@ -53,6 +53,7 @@ const COMPARE: [string, string, string][] = [
   ['Token alerts (watchlist)', 'Yes', 'Yes'],
   ['Follow wallets', '—', 'Every move, every minute'],
   ['Overmind AI read', 'Shared, refreshed every 30 min', 'Fresh on demand + Ask the hive'],
+  ['AI Council (5 agents)', 'Shared, refreshed every 30 min', 'Called on demand'],
   ['Badge on your calls', 'By holdings', '🧠 Hive Pro'],
 ];
 

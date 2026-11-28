@@ -12,6 +12,7 @@ import { hiveDaily, asScope, smartWallets } from '../hive';
 import { PUBLIC_DELAY } from '../signals-hive';
 import { expensiveRead, fail, isAddr, limit, PRIVATE, type C, type Ctx } from './http';
 import { proStatus } from './pro';
+import { cachedCouncil, leagueTable, runCouncil } from '../council';
 
 const CACHE_MS = 30 * 60_000;
 const DAILY_MS = 6 * 3600_000;
@@ -180,4 +181,31 @@ explain.get('/ai/daily', async (c) => {
   const text = await run(() => deepseek(key, DAILY, data, { maxTokens: 200, temperature: 0.5 }));
   remember(`d:${scope}`, text);
   return c.json({ scope, text, at: new Date().toISOString(), cached: false, model: AI_MODEL }, 200, { 'cache-control': 'public, max-age=300' });
+});
+
+/**
+ * GET /v1/ai/council/:address: the AI Council's read of a token (council.ts). Everyone: cached 30 minutes per
+ * token. ?fresh=1: Hive Pro, the council meets again right now.
+ */
+explain.get('/ai/council/:address', async (c) => {
+  const token = tokenParam(c);
+  keyOf(c);
+  const wantFresh = c.req.query('fresh') === '1';
+  if (wantFresh) {
+    await requirePro(c, 'calling the council on demand');
+    await limit(c, 'write');
+  } else {
+    await expensiveRead(c);
+    const hit = cachedCouncil(token);
+    if (hit) return c.json({ ...hit, cached: true, model: AI_MODEL }, 200, { 'cache-control': 'public, max-age=60' });
+  }
+  const council = await run(() => runCouncil(c.var.sql, c.env, token, { fresh: wantFresh }));
+  if (!council) throw fail(404, 'unknown_token', 'Overmind does not index this token.');
+  return c.json({ ...council, cached: false, model: AI_MODEL }, 200, { 'cache-control': wantFresh ? 'private, no-store' : 'public, max-age=60' });
+});
+
+/** GET /v1/ai/league?days=7: the AI League table (council.ts). */
+explain.get('/ai/league', async (c) => {
+  const days = Number(c.req.query('days') ?? 7) || 7;
+  return c.json(await leagueTable(c.var.sql, days), 200, { 'cache-control': 'public, max-age=120' });
 });
