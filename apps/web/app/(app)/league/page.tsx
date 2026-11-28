@@ -59,7 +59,7 @@ export default async function LeaguePage() {
                 <span className={`font-mono text-lg font-semibold ${started && i < 3 ? 'ovhive-grad' : 'text-muted'}`}>#{i + 1}</span>
               </div>
               <div className="flex min-w-0 gap-3">
-                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink/[0.06] text-2xl" aria-hidden>{r.icon}</span>
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink/[0.06]" aria-hidden><img src={`/agents/${r.key}.svg`} alt="" width={26} height={26} /></span>
                 <div className="min-w-0">
                   <Link href={`/u/${r.handle}`} className="font-semibold hover:underline">{r.name}</Link>
                   <span className="ml-2 font-mono text-xs text-muted">@{r.handle}</span>

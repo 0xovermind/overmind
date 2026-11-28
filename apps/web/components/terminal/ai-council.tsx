@@ -19,6 +19,10 @@ const TONE: Record<Stance, string> = {
   neutral: 'bg-ink/[0.08] text-muted',
 };
 
+/** Agent icons: Twemoji SVGs in /public/agents (CC-BY 4.0), so the newer emoji render on every system. */
+export const AgentIcon = ({ k, size = 18 }: { k: string; size?: number }) => <img src={`/agents/${k}.svg`} alt="" width={size} height={size} style={{ width: size, height: size }} />;
+const KEYS = ['hive', 'caller', 'auditor', 'chartist', 'contrarian'];
+
 function ago(iso: string) {
   const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
   return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`;
@@ -55,7 +59,7 @@ export function AiCouncil({ token }: { token: string }) {
     <div className="mt-4 border-t border-ink/[0.06] pt-3">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
-          <span aria-hidden>🪺🪇🪬🫧🐦‍🔥</span> AI Council
+          <span className="flex gap-0.5" aria-hidden>{KEYS.map((k) => <AgentIcon key={k} k={k} size={13} />)}</span> AI Council
         </span>
         {!c && (
           <button type="button" onClick={() => void load(false)} disabled={busy} className="pro-buy rounded-md px-2.5 py-1 text-[11px] font-semibold disabled:opacity-60">
@@ -71,7 +75,7 @@ export function AiCouncil({ token }: { token: string }) {
         <div className="mt-2 space-y-2">
           {c.seats.map((s) => (
             <div key={s.key} className="flex gap-2.5 rounded-lg bg-ink/[0.03] px-2.5 py-2">
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink/[0.06] text-sm" aria-hidden>{s.icon}</span>
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink/[0.06]" aria-hidden><AgentIcon k={s.key} size={16} /></span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <Link href={`/u/${s.handle}`} className="text-xs font-semibold hover:underline">{s.name}</Link>
