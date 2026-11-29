@@ -4,7 +4,8 @@
 //   GET /partner/smart-trades?token=0x…&since=<unix>&limit=<n>
 //     Smart money swaps, oldest first, from `since` (default: all history). Without `token`: every token
 //     (bulk, for datasets). Page with `since` = the last row's time (rows at the same second may repeat;
-//     dedupe on `id`). Each row: id, time, token, symbol, side, usd, mcap_usd (market cap at the trade),
+//     dedupe on `id`). Each row: id, time, token, symbol, side, usd, price_usd (token price at the trade: fixed),
+//     mcap_usd (price at the trade × the token's CURRENT circulating supply, so it moves when supply changes, e.g. burns),
 //     wallet (stable anonymous ID), tier (10 / 50 / 300: the wallet's rank band in today's smart set).
 //   GET /partner/trending: the same as /hive/trending, under the partner key.
 //
@@ -86,9 +87,9 @@ partner.get('/smart-trades', async (c) => {
   const wallets = [...rank.keys()];
   if (!wallets.length) return c.json({ smart_wallets: 0, trades: [], next_since: null }, 200, PRIVATE);
 
-  const rows = await sql<{ id: string; time: number; token: string; symbol: string | null; side: 'buy' | 'sell'; usd: number | null; mcap_usd: number | null; trader: string; wallet: string }[]>`
+  const rows = await sql<{ id: string; time: number; token: string; symbol: string | null; side: 'buy' | 'sell'; usd: number | null; mcap_usd: number | null; price_usd: number | null; trader: string; wallet: string }[]>`
     select left(md5(${salt} || s.tx || ':' || s.log_index::text), 20) as id,
-      extract(epoch from s.time)::int as time, s.token, t.symbol, s.side, s.usd::float8 as usd,
+      extract(epoch from s.time)::int as time, s.token, t.symbol, s.side, s.usd::float8 as usd, s.price_usd::float8 as price_usd,
       case when t.price_usd > 0 and s.price_usd > 0 then (s.price_usd * (t.market_cap_usd / t.price_usd))::float8 end as mcap_usd,
       s.trader, left(md5(${salt} || 'wallet:' || s.trader), 16) as wallet
     from swaps s
@@ -107,6 +108,7 @@ partner.get('/smart-trades', async (c) => {
     symbol: r.symbol,
     side: r.side,
     usd: r.usd == null ? null : Math.round(Number(r.usd) * 100) / 100,
+    price_usd: r.price_usd == null ? null : Number(r.price_usd),
     mcap_usd: r.mcap_usd == null ? null : Math.round(Number(r.mcap_usd)),
     wallet: r.wallet,
     tier: band(rank.get(r.trader) ?? 300),
