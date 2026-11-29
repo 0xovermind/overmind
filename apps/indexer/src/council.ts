@@ -151,6 +151,39 @@ export async function runCouncil(sql: Sql, env: Env & { DEEPSEEK_API_KEY?: strin
   return council;
 }
 
+// ---- Telegram feed ---------------------------------------------------------------------------------
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const usdShort = (n: number | null) => (n == null ? '—' : n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}K` : `$${Math.round(n)}`);
+
+/**
+ * Posts one League call to the Telegram channel (TG_BOT_TOKEN + TG_CALLS_CHAT, both server secrets). Off when
+ * either is missing. The bot must be an admin of the channel.
+ */
+async function sendCallToTelegram(env: Env, a: CouncilAgent, c: Council, seat: CouncilSeat, mcap: number | null) {
+  const token = env.TG_BOT_TOKEN, chat = env.TG_CALLS_CHAT;
+  if (!token || !chat) return;
+  const dot = seat.stance === 'bullish' ? '🟢' : seat.stance === 'bearish' ? '🔴' : '⚪';
+  const text = [
+    `${a.icon} <b>${esc(a.name)}</b> · ${dot} <b>${seat.stance.toUpperCase()}</b> $${esc(c.symbol)}`,
+    '',
+    `<i>${esc(seat.line)}</i>`,
+    '',
+    `Council ${c.bullish}–${c.bearish} · mcap ${usdShort(mcap)}`,
+    `<a href="https://overmind.ink/token/${c.token}">Chart + full council</a> · <a href="https://overmind.ink/league">AI League</a>`,
+    '',
+    `<code>${c.token}</code>`,
+    'Not financial advice.',
+  ].join('\n');
+  const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chat_id: chat, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!r.ok) throw new Error(`telegram ${r.status}: ${(await r.text()).slice(0, 200)}`);
+}
+
 // ---- League ---------------------------------------------------------------------------------------
 
 /** At most one call per agent in this window. */
@@ -203,6 +236,7 @@ export async function leagueTick(sql: Sql, env: Env & { DEEPSEEK_API_KEY?: strin
         insert into callouts (id, author_id, token, stance, body, price_at_post_usd, mcap_at_post_usd)
         values (${`c_${randomId(14)}`}, ${a.id}, ${c.token}, ${seat.stance}, ${body}, ${t?.price_usd ?? null}, ${t?.market_cap_usd ?? null})`;
       posted.push(`${a.handle} ${seat.stance} ${c.symbol}`);
+      await sendCallToTelegram(env, a, c, seat, t?.market_cap_usd == null ? null : Number(t.market_cap_usd)).catch((e) => console.error('ai league telegram failed', e));
       break;
     }
   }

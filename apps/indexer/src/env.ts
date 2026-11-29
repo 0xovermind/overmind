@@ -18,6 +18,9 @@ export interface Env {
   TRADE_ID_SALT?: string;
   /** Data partner keys, "name:key,name2:key2" (partner.ts: /partner/* behind Authorization: Bearer <key>). */
   PARTNER_KEYS?: string;
+  /** Telegram bot token (secret) and the channel it posts AI League calls to (@name or numeric id): council.ts. */
+  TG_BOT_TOKEN?: string;
+  TG_CALLS_CHAT?: string;
   DATABASE_URL?: string;
   /** First run only: how many blocks before head to start from (default 33000 ≈ 1h). */
   START_BLOCKS_BACK?: string;
