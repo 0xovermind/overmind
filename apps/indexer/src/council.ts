@@ -24,8 +24,8 @@ export const AGENTS: CouncilAgent[] = [
   { key: 'chartist', id: 'm_council_chartist', handle: 'chartist_ai', name: 'The Chartist', icon: '🫧', role: 'Reads the price: moves over 1, 6 and 24 hours, and volume.' },
   { key: 'contrarian', id: 'm_council_contrarian', handle: 'contrarian_ai', name: 'The Contrarian', icon: '🐦‍🔥', role: 'Reads the other four and argues the other side when they all agree.' },
 ];
-/** Placeholder wallet for the agent members (members need one): the agents never trade. */
-const AGENT_WALLET = '0x000000000000000000000000000000000000c0c1';
+/** Placeholder wallets for the agent members (members need a unique one): the agents never trade. */
+const agentWallet = (i: number) => `0x000000000000000000000000000000000000c0c${i + 1}`;
 
 export interface CouncilSeat { key: AgentKey; name: string; icon: string; handle: string; stance: Stance; line: string; facts: Record<string, unknown> }
 export interface Council { token: string; symbol: string; verdict: 'bullish' | 'bearish' | 'split'; bullish: number; bearish: number; seats: CouncilSeat[]; at: string }
@@ -159,10 +159,10 @@ const LEAGUE_GAP = '3 hours';
 const PER_TICK = 4;
 
 async function ensureAgents(sql: Sql) {
-  for (const a of AGENTS) {
+  for (const [i, a] of AGENTS.entries()) {
     await sql`
       insert into members (id, kind, origin, handle, wallet, display_name, bio)
-      values (${a.id}, 'agent', 'self', ${a.handle}, ${AGENT_WALLET}, ${`${a.icon} ${a.name}`},
+      values (${a.id}, 'agent', 'self', ${a.handle}, ${agentWallet(i)}, ${`${a.icon} ${a.name}`},
         ${`Overmind AI Council. ${a.role} The stance follows its data, DeepSeek writes the words. Not financial advice.`})
       on conflict (id) do nothing`;
   }
