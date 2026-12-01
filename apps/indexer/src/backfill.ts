@@ -8,6 +8,9 @@ import { Rpc } from './rpc';
 import { liftfunOn } from './data';
 import { isPaused } from './pause';
 
+/** Pause between holder-backfill steps, so the replay never crowds the live poller off the public RPC. */
+const HOLDER_STEP_GAP_MS = 1_500;
+
 /**
  * Full-history backfill, resumable. One instance ("main"). Progress lives in DO storage, and every
  * write is idempotent, so a crash, redeploy or `stop` resumes where it left off.
@@ -480,9 +483,10 @@ export class Backfiller extends DurableObject<Env> {
     }
     // Holder queue (only the "holders" instance gets these).
     if (((await this.ctx.storage.get<string[]>('holdersPending')) ?? []).length) {
-      const started = Date.now();
+      // One step per alarm, HOLDER_STEP_GAP_MS apart: back to back, a busy token's replay (thousands of
+      // getLogs) took the public RPC's whole rate limit and the live poller only got 429s.
       try {
-        while (Date.now() - started < BUDGET_MS && (await this.holderStep()));
+        await this.holderStep();
         await this.ctx.storage.delete('holdersError');
       } catch (err) {
         console.error('holder backfill error', err);
@@ -490,7 +494,7 @@ export class Backfiller extends DurableObject<Env> {
         await this.ctx.storage.setAlarm(Date.now() + 10_000);
         return;
       }
-      if (((await this.ctx.storage.get<string[]>('holdersPending')) ?? []).length) await this.ctx.storage.setAlarm(Date.now() + 10);
+      if (((await this.ctx.storage.get<string[]>('holdersPending')) ?? []).length) await this.ctx.storage.setAlarm(Date.now() + HOLDER_STEP_GAP_MS);
       return;
     }
     // Pool-key fill (the "pools" instance), before the history queue.

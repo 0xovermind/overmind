@@ -44,9 +44,9 @@ const RPC_CALL_GAP_MS = 75;
  * backfill's eth_getLogs over 25k-block ranges is heavy for the public RPC, and when it ran in the
  * priority lane it slowed the live poller to 40-60s steps.
  */
-const BACKGROUND_GAP_MS = 150;
+const BACKGROUND_GAP_MS = 500; // 2026-12-01: 150 left the live poller only 429s while it caught up
 /** The history backfill gets its own, slowest lane behind everything else (logos and metadata first). */
-const BULK_GAP_MS = 250;
+const BULK_GAP_MS = 1_000;
 const BACKLOG_MS = 90_000;
 let priorityNext = 0;
 let backgroundNext = 0;

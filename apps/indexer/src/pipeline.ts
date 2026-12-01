@@ -184,9 +184,19 @@ export class Pipeline {
     const [eth] = await this.sql<{ value: { usd: number } }[]>`select value from indexer_state where key = 'eth_usd'`;
     this.ethUsd = eth?.value.usd ?? null;
     const extra = [...new Set(pools.map((p) => p.quote).filter((q) => !ETH_LIKE.has(q) && q !== QUOTES.USDG && !this.quotes.has(q)))];
-    if (extra.length) {
-      const meta = await this.rpc.tokenMetadata(extra as Address[]);
-      meta.forEach((m) => this.quotes.set(m.token, { decimals: m.decimals, usd: null, pricedAt: 0 }));
+    // Small paced chunks, each allowed to fail: a quote we couldn't read now is read on a later load, and
+    // indexing (ETH/WETH/USDG pools) never waits on it.
+    for (let i = 0; i < extra.length; i += 5) {
+      try {
+        const meta = await Promise.race([
+          this.rpc.tokenMetadata(extra.slice(i, i + 5) as Address[]),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('quote metadata over 4s')), 4_000)),
+        ]);
+        meta.forEach((m) => this.quotes.set(m.token, { decimals: m.decimals, usd: null, pricedAt: 0 }));
+      } catch (err) {
+        console.warn(`quote metadata skipped for ${extra.length - i} quotes (${String(err).slice(0, 80)})`);
+        break;
+      }
     }
     this.loaded = true;
   }
