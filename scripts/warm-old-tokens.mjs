@@ -112,12 +112,28 @@ async function list() {
   log(`candidates with liquidity >= $${MIN_LIQ_USD} or 24h volume >= $${MIN_VOL_USD}: ${keep.length}`);
 }
 
+/** The live poller's lag in blocks, from its last journal line (null if none in the last 3 minutes). */
+function pollerLag() {
+  try {
+    const out = execFileSync('journalctl', ['-u', 'overmind-indexer', '--since', '-3 min', '--no-pager'], { maxBuffer: 1 << 26 }).toString();
+    const m = [...out.matchAll(/lag (\d+)\)/g)].at(-1);
+    return m ? Number(m[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function warm() {
   const list = JSON.parse(fs.readFileSync(`${DIR}/candidates.json`, 'utf8'));
   const have = indexed();
   let done = 0;
   for (const t of list) {
     if (have.has(t.address)) continue;
+    // Live prices first: while the poller is behind (or silent), wait instead of adding RPC load.
+    for (let lag = pollerLag(); lag == null || lag > 500; lag = pollerLag()) {
+      log(`waiting: poller lag ${lag ?? 'unknown'}`);
+      await sleep(60_000);
+    }
     const t0 = Date.now();
     let state = 'start';
     // Ask until the token has a page (200) or the load gives up; one token at a time.
