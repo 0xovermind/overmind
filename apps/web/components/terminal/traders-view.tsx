@@ -37,7 +37,7 @@ function Chip({ t, value }: { t: TokenRef; value?: string }) {
   return (
     <Link href={`/token/${t.address}`} className="inline-flex max-w-[11rem] items-center gap-1.5 rounded-full border border-ink/[0.08] py-0.5 pl-0.5 pr-2 text-xs transition hover:border-ink/20">
       {t.imageUrl ? (
-        <img src={iconSrc(t.imageUrl)} alt="" className="size-5 rounded-full object-cover" />
+        <img src={iconSrc(t.imageUrl, 20)} alt="" className="size-5 rounded-full object-cover" />
       ) : (
         <span className="grid size-5 place-items-center rounded-full bg-ink/[0.08] text-[10px] font-semibold">{(t.symbol ?? '?').slice(0, 1)}</span>
       )}

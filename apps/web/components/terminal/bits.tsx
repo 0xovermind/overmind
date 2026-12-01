@@ -8,7 +8,18 @@ import { GeneratedAvatar } from './avatar';
 import { SHOW_RISK } from '@/lib/risk-labels';
 
 /** Icons go through our cached proxy (IPFS gateways are slow and flaky). */
-export const iconSrc = (url: string) => `/api/img?u=${encodeURIComponent(url)}`;
+/** Widths the image optimizer accepts (next.config images.imageSizes). */
+const ICON_WIDTHS = [32, 48, 64, 96, 128, 256, 384];
+/**
+ * A token or member icon through our proxy. With a display size, the optimizer serves it at 2x that size as
+ * AVIF/WebP (a 44px avatar used to download the original, often 1-2 MB); without one, the original.
+ */
+export const iconSrc = (url: string, px?: number) => {
+  const raw = `/api/img?u=${encodeURIComponent(url)}`;
+  if (!px) return raw;
+  const w = ICON_WIDTHS.find((x) => x >= px * 2) ?? 384;
+  return `/_next/image?url=${encodeURIComponent(raw)}&w=${w}&q=72`;
+};
 
 /**
  * Token icon. The generated avatar (see ./avatar) is always drawn first, at the final size, and the
@@ -44,7 +55,7 @@ export function TokenAvatar({
         {url && status !== 'failed' && (
           <img
             key={url}
-            src={iconSrc(url)}
+            src={iconSrc(url, size)}
             alt=""
             width={size}
             height={size}

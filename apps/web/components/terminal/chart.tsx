@@ -417,7 +417,7 @@ export function PriceChart({
           stance: c.stance,
           handle: c.author.handle,
           seed: avatarSeed(c.author),
-          imageSrc: c.author.avatarUrl ? iconSrc(c.author.avatarUrl) : null,
+          imageSrc: c.author.avatarUrl ? iconSrc(c.author.avatarUrl, 24) : null,
           selected: c.id === selectedCall,
         });
       }

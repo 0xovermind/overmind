@@ -21,7 +21,13 @@ const nextConfig: NextConfig = {
     ? { output: 'standalone' as const, outputFileTracingRoot: new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') }
     : {}),
   transpilePackages: ['@overmind/agents', '@overmind/core', '@overmind/trade'],
-  images: { unoptimized: true },
+  // Token icons go through the optimizer (resize + AVIF/WebP), fetched from our own /api/img proxy only.
+  images: {
+    localPatterns: [{ pathname: '/api/img' }, { pathname: '/**' }],
+    formats: ['image/avif', 'image/webp'],
+    imageSizes: [32, 48, 64, 96, 128, 256, 384],
+    minimumCacheTTL: 604800,
+  },
   turbopack: {
     resolveAlias: Object.fromEntries(UNUSED_PRIVY_PEERS.map((p) => [p, './lib/empty-module.ts'])),
   },

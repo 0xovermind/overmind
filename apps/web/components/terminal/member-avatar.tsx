@@ -61,7 +61,7 @@ export function MemberAvatar({
     <span className={`relative block shrink-0 overflow-hidden rounded-full ${className}`} style={{ width: size, height: size }}>
       <GeneratedAvatar address={avatarSeed(member, wallet)} symbol={member?.handle ?? label ?? ''} size={size} />
       {url && failed !== url && (
-        <img src={iconSrc(url)} alt="" width={size} height={size} onError={() => setFailed(url)} className="absolute inset-0 size-full object-cover" />
+        <img src={iconSrc(url, size)} alt="" width={size} height={size} onError={() => setFailed(url)} className="absolute inset-0 size-full object-cover" />
       )}
     </span>
   );

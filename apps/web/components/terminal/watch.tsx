@@ -24,7 +24,7 @@ function ago(iso: string): string {
 
 function Icon({ url, symbol, size = 28 }: { url: string | null; symbol: string | null; size?: number }) {
   return url ? (
-    <img src={iconSrc(url)} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
+    <img src={iconSrc(url, size)} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
   ) : (
     <span className="grid shrink-0 place-items-center rounded-full bg-ink/[0.08] text-[11px] font-semibold" style={{ width: size, height: size }}>
       {(symbol ?? '?').slice(0, 1)}
