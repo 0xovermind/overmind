@@ -52,6 +52,8 @@ export interface TokenRiskInfo {
   verdict?: string | null;
   /** From the simulated buy→sell probe. */
   honeypot?: boolean;
+  /** The probe's sell was refused by the pool's hook (sellable only through its launchpad's app). */
+  sellBlockedByHook?: boolean;
   buyTaxBps?: number | null;
   sellTaxBps?: number | null;
   ageMinutes?: number | null;
@@ -136,7 +138,13 @@ export function evaluateGuards(p: {
   const ethSide = ethSideWei(p.quote);
   if (ethSide > p.settings.maxTradeWei)
     blockers.push({ code: 'OVER_CAP', message: `Above your per-trade cap (${fmtEth(p.settings.maxTradeWei)} ETH). Raise it in trade settings to continue.` });
-  if (p.risk?.honeypot) blockers.push({ code: 'HONEYPOT', message: 'Our simulation could not sell this token after buying it (possible honeypot).' });
+  if (p.risk?.honeypot)
+    blockers.push({
+      code: 'HONEYPOT',
+      message: p.risk.sellBlockedByHook
+        ? "This pool's hook only accepts sells made through its own launchpad app, so Overmind couldn't sell it for you. Buying here is turned off."
+        : 'Our simulation could not sell this token after buying it (possible honeypot).',
+    });
   if (side === 'buy' && p.risk?.risk === 'high' && !p.acknowledgedHighRisk)
     blockers.push({ code: 'RISK_ACK_REQUIRED', message: `High risk: ${p.risk.verdict ?? 'see the safety panel'}. Confirm "I understand" to buy.` });
   const need = p.quote.amountIn + (p.extraEthWei ?? 0n) + p.gasCostWei;

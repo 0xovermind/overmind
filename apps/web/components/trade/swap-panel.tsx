@@ -461,7 +461,9 @@ export function SwapPanel({ initialToken }: { initialToken: string }) {
             <div className="mt-3 rounded-lg bg-surface-2 p-2.5 text-xs">
               <p className="font-medium">Buy → sell probe</p>
               <p className="mt-1 text-muted">
-                {safety.honeypot ? <span className="text-risk-high">Cannot sell after buying (honeypot)</span> : safety.sellOk ? 'Sells back' : 'Probe failed'} · buy tax{' '}
+                {safety.honeypot ? (
+                  <span className="text-risk-high">{safety.sellBlockedByHook ? "Pool hook refuses sells from this app (sell on the launchpad's app)" : 'Cannot sell after buying (honeypot)'}</span>
+                ) : safety.sellOk ? 'Sells back' : 'Probe failed'} · buy tax{' '}
                 {bps(safety.buyTaxBps)} · sell tax {bps(safety.sellTaxBps)} · round trip {bps(safety.roundTripBps)}
               </p>
             </div>

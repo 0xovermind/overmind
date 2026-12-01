@@ -297,6 +297,7 @@ export function useQuickTrade(tokenArg: TradeToken) {
       ageMinutes: token.createdAt ? (Date.now() - new Date(token.createdAt).getTime()) / 60_000 : null,
       priceChange5mPct: token.priceChange5mPct ?? null,
       honeypot: probe?.honeypot ?? false,
+      sellBlockedByHook: probe?.sellBlockedByHook ?? false,
       buyTaxBps: probe?.buyTaxBps ?? null,
       sellTaxBps: probe?.sellTaxBps ?? null,
     }),

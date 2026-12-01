@@ -106,6 +106,13 @@ export async function simulateCalls(client: PublicClient, calls: SimCall[], opts
   return { ok: results.every((r) => r.ok), calls: results, transfers };
 }
 
+/** True when a revert message names the quote's v4 pool hook as the reverting contract ("0x18fa6619… reverted: …"). */
+export function revertedByHook(quote: Quote, error: string | undefined): boolean {
+  const hooks = quote.pool.venue === 'uniswap-v4' ? quote.pool.key.hooks.toLowerCase() : null;
+  if (!hooks || hooks === '0x0000000000000000000000000000000000000000' || !error) return false;
+  return error.toLowerCase().includes(`${hooks.slice(0, 10)}… reverted`);
+}
+
 /** Approval calls as plain transactions from the trader (no signatures), for simulation. */
 export function approvalCalls(built: BuiltSwap, trader: Address): SimCall[] {
   return built.approvals.map((a) =>
@@ -203,6 +210,11 @@ export interface TokenSafety {
   /** Round trip: quote-asset value back after buy + sell, in bps of what was spent (fees and impact included). */
   roundTripBps: number | null;
   honeypot: boolean;
+  /**
+   * The sell was reverted by the pool's own v4 hook (not by the token): launch hooks that only accept sells
+   * through their launchpad's router. The token isn't a honeypot, but this route can't sell it.
+   */
+  sellBlockedByHook: boolean;
   error?: string;
 }
 
@@ -245,6 +257,7 @@ export async function probeTokenSafety(client: PublicClient, buyQuote: Quote, cf
     sellTaxBps: sellRes.ok ? sellA.tokenTaxBps : null,
     roundTripBps: sellRes.ok && spentForSold > 0n ? Number((sellA.received * BPS) / spentForSold) : null,
     honeypot: buyRes.ok && !sellRes.ok,
+    sellBlockedByHook: buyRes.ok && !sellRes.ok && revertedByHook(buyQuote, sellRes.error),
     error: sim.calls.find((c) => !c.ok)?.error,
   };
 }

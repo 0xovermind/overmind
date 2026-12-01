@@ -49,6 +49,8 @@ describe('guards', () => {
     expect(evaluateGuards({ quote: q, settings: DEFAULT_QUICK_SETTINGS, risk: high, acknowledgedHighRisk: false, ethBalanceWei: E(1), gasCostWei: 1n }).blockers[0]).toMatchObject({ code: 'RISK_ACK_REQUIRED', message: expect.stringContaining('Dev holds 40%') });
     expect(evaluateGuards({ quote: q, settings: DEFAULT_QUICK_SETTINGS, risk: high, acknowledgedHighRisk: true, ethBalanceWei: E(1), gasCostWei: 1n }).blockers).toEqual([]);
     expect(evaluateGuards({ quote: q, settings: DEFAULT_QUICK_SETTINGS, risk: { honeypot: true }, acknowledgedHighRisk: true, ethBalanceWei: E(1), gasCostWei: 1n }).blockers.map((b) => b.code)).toEqual(['HONEYPOT']);
+    const hooked = evaluateGuards({ quote: q, settings: DEFAULT_QUICK_SETTINGS, risk: { honeypot: true, sellBlockedByHook: true }, acknowledgedHighRisk: true, ethBalanceWei: E(1), gasCostWei: 1n }).blockers;
+    expect(hooked).toMatchObject([{ code: 'HONEYPOT', message: expect.stringContaining('launchpad app') }]);
     expect(evaluateGuards({ quote: q, settings: DEFAULT_QUICK_SETTINGS, acknowledgedHighRisk: false, ethBalanceWei: E(0.1), gasCostWei: 1n }).blockers.map((b) => b.code)).toEqual(['INSUFFICIENT_ETH']);
     const s = await base('sell', 10n ** 21n);
     expect(evaluateGuards({ quote: s, settings: DEFAULT_QUICK_SETTINGS, risk: high, acknowledgedHighRisk: false, ethBalanceWei: 0n, tokenBalanceWei: 0n, gasCostWei: 10n }).blockers.map((b) => b.code)).toEqual(['INSUFFICIENT_TOKEN', 'INSUFFICIENT_ETH']);
