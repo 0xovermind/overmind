@@ -42,6 +42,8 @@ and a stance that its data already decided: explain the stance in the agent's vo
 its data is unclear or thin: say why.
 Voices: hive = calm, numbers-first; caller = knows Telegram and paid promos, a bit street-wise; auditor = strict, careful;
 chartist = technical, short; contrarian = sharp and skeptical, explains why the crowd could be wrong.
+Caller: when calling_groups_median_tokens_called is in the hundreds or more, say the groups calling it call almost
+everything, so call count means little; when it is low, say these groups are selective. Never name or describe a group.
 ${AI_RULES}
 Return a JSON object {"hive": "...", "caller": "...", "auditor": "...", "chartist": "...", "contrarian": "..."}: one line each,
 under 120 characters, no ticker prefix, no emojis.`;
@@ -59,6 +61,39 @@ async function priceChanges(sql: Sql, token: string) {
       (select count(*)::int from swaps where token = ${token} and time > now() - interval '24 hours') as trades24`;
   const ch = (then: number | null) => (r?.now && then ? pct1(100 * (r.now / then - 1)) : null);
   return { change_1h_pct: ch(r?.h1 ?? null), change_6h_pct: ch(r?.h6 ?? null), change_24h_pct: ch(r?.h24 ?? null), volume_24h_usd: r?.vol24 == null ? null : Math.round(r.vol24), trades_24h: r?.trades24 ?? 0 };
+}
+
+/**
+ * Every RH Radar call and promo we hold for a token (the loaded dataset plus the live API, deduplicated by
+ * group and minute), so the Caller reads the token's whole Telegram history, not only what the rate-limited
+ * API returns right now. Also how many tokens each calling group has called overall: groups that call
+ * everything say less than groups that call a few.
+ */
+async function callHistory(sql: Sql, token: string, live: Awaited<ReturnType<typeof radarRead>>) {
+  const [rows, promos] = await Promise.all([
+    sql<{ t: number; g: string; mc: number | null }[]>`
+      select extract(epoch from at)::float8 as t, left(group_id, 10) as g, case when mc_verified then mc_usd::float8 end as mc
+      from rhr_calls where token = ${token} order by at`,
+    sql<{ t: number }[]>`select extract(epoch from at)::float8 as t from rhr_promos where token = ${token}`,
+  ]).catch(() => [[], []] as [never[], never[]]);
+  const seen = new Set<string>();
+  const calls: { time: number; group: string; mcap: number | null }[] = [];
+  for (const c of [...rows.map((r) => ({ time: r.t, group: r.g, mcap: r.mc })), ...(live.calls ?? [])]) {
+    const k = `${c.group}:${Math.floor(c.time / 60)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    calls.push(c);
+  }
+  calls.sort((a, b) => a.time - b.time);
+  const groups = [...new Set(calls.map((c) => c.group))];
+  let spread: number | null = null;
+  if (groups.length) {
+    const g = await sql<{ n: number }[]>`
+      select count(distinct token)::int as n from rhr_calls where left(group_id, 10) in ${sql(groups)} group by group_id`.catch(() => []);
+    const ns = g.map((x) => x.n).sort((a, b) => a - b);
+    spread = ns.length ? ns[Math.floor(ns.length / 2)]! : null;
+  }
+  return { calls, promos: promos.length + (live.promos ?? []).length, groups: groups.length, groupsMedianTokensCalled: spread };
 }
 
 /** Runs the council on one token (cached CACHE_MS unless `fresh`). Null when the token isn't indexed or AI is off. */
@@ -80,7 +115,8 @@ export async function runCouncil(sql: Sql, env: Env & { DEEPSEEK_API_KEY?: strin
   const hiveFacts = { score: h?.score ?? null, smart_wallets_in: h?.smart_buyers ?? 0, smart_wallets_out: h?.smart_sellers ?? 0, voters: h?.voters ?? 0 };
 
   // The Caller: Telegram calls against smart money (bought before the first call; selling into recent calls).
-  const calls = radar.calls ?? [];
+  const history = await callHistory(sql, token, radar);
+  const calls = history.calls;
   const firstCall = calls[0]?.time ?? null;
   const calls24h = calls.filter((x) => x.time > now - 86400).length;
   const calls6h = calls.filter((x) => x.time > now - 6 * 3600).length;
@@ -90,8 +126,12 @@ export async function runCouncil(sql: Sql, env: Env & { DEEPSEEK_API_KEY?: strin
   const soldIntoCalls = calls6h >= 2 && sell6 > Math.max(buy6 * 1.5, 50);
   const callerStance: Stance = !calls.length ? 'neutral' : soldIntoCalls ? 'bearish' : buysBefore.length && calls24h >= 1 ? 'bullish' : 'neutral';
   const callerFacts = {
-    telegram_calls_total: calls.length, telegram_calls_24h: calls24h, telegram_calls_6h: calls6h, groups: new Set(calls.map((x) => x.group)).size,
-    dex_paid: (radar.promos ?? []).length > 0, smart_bought_before_first_call: buysBefore.length > 0,
+    telegram_calls_total: calls.length, telegram_calls_24h: calls24h, telegram_calls_6h: calls6h,
+    telegram_calls_7d: calls.filter((x) => x.time > now - 7 * 86400).length, groups: history.groups,
+    first_call_days_ago: firstCall ? Math.round((now - firstCall) / 86400) : null,
+    // Median number of tokens the calling groups have called overall (high = they call almost everything).
+    calling_groups_median_tokens_called: history.groupsMedianTokensCalled,
+    dex_paid: history.promos > 0, smart_bought_before_first_call: buysBefore.length > 0,
     minutes_smart_money_was_early: buysBefore[0] && firstCall ? Math.round((firstCall - buysBefore[0].time) / 60) : null,
     smart_usd_bought_6h: Math.round(buy6), smart_usd_sold_6h: Math.round(sell6), data_limited: !!radar.limited,
   };
