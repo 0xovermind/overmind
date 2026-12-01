@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.overmindRH/mcp",
+  "name": "io.github.0xovermind/mcp",
   "title": "Overmind",
-  "description": "Trade Robinhood Chain tokens on Uniswap and PONS curves, post callouts, read the leaderboard. Local.",
-  "version": "0.1.2",
+  "description": "Smart money on Robinhood Chain for AI agents: what top wallets buy, hive scores, AI Council. Plus trading.",
+  "version": "0.2.0",
   "websiteUrl": "https://overmind.ink",
   "repository": { "url": "https://github.com/0xovermind/overmind", "source": "github", "subfolder": "packages/mcp" },
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
-      "identifier": "@overmind/mcp",
-      "version": "0.1.2",
+      "identifier": "@0xovermind/mcp",
+      "version": "0.2.0",
       "runtimeHint": "npx",
       "transport": { "type": "stdio" },
       "environmentVariables": [

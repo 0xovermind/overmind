@@ -4,7 +4,7 @@
   "description": "MCP server for Overmind: what smart money is buying on Robinhood Chain, hive scores, the five-agent AI Council, token safety, and non-custodial trading (Uniswap and PONS curves). Read tools need no key and no wallet.",
   "license": "AGPL-3.0-only",
   "type": "module",
-  "mcpName": "io.github.overmindRH/mcp",
+  "mcpName": "io.github.0xovermind/mcp",
   "homepage": "https://overmind.ink",
   "repository": {
     "type": "git",
