@@ -484,6 +484,19 @@ export class Rpc {
     } catch (err) {
       if (err instanceof HistoryTooLarge) throw err;
       if (to - from < 2n || !/response size|exceed|too many|limit|range/i.test(String(err))) throw err;
+      // The public RPC names its block-range cap ("only 10000000 are allowed"): cut the range into spans of
+      // that size and fetch a few at a time, instead of halving down one call after another.
+      const cap = /only (d+) are allowed/i.exec(String(err));
+      if (cap && to - from + 1n > BigInt(cap[1]!)) {
+        const span = BigInt(cap[1]!);
+        const spans: [bigint, bigint][] = [];
+        for (let a = from; a <= to; a += span) spans.push([a, a + span - 1n < to ? a + span - 1n : to]);
+        const out: RawLog[][] = [];
+        for (let i = 0; i < spans.length; i += 4) {
+          out.push(...(await Promise.all(spans.slice(i, i + 4).map(([a, b]) => this.filteredLogs(a, b, filter, budget)))));
+        }
+        return out.flat();
+      }
       const mid = (from + to) / 2n;
       return [...(await this.filteredLogs(from, mid, filter, budget)), ...(await this.filteredLogs(mid + 1n, to, filter, budget))];
     }

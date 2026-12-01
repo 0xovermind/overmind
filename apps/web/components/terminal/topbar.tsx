@@ -103,6 +103,8 @@ function Search() {
   const [q, setQ] = useState('');
   const results = useTokenSearch(q);
   const [open, setOpen] = useState(false);
+  // Below lg the header has no room for the box: a magnifier opens it as a full-width bar under the header.
+  const [mobile, setMobile] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   // "/" focuses search, like most terminals.
@@ -117,14 +119,36 @@ function Search() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const isAddr = /^0x[0-9a-fA-F]{40}$/.test(q.trim());
+  const showOpen = isAddr && !results.some((t) => t.address === q.trim().toLowerCase());
   const go = (address: string) => {
     setOpen(false);
+    setMobile(false);
     setQ('');
     router.push(`/token/${address}`);
   };
 
   return (
-    <div className="relative hidden w-full max-w-md lg:block">
+    <>
+    <button
+      type="button"
+      aria-label="Search tokens"
+      onClick={() => {
+        setMobile(true);
+        setTimeout(() => input.current?.focus(), 0);
+      }}
+      className="rounded-lg p-2 text-muted transition hover:bg-ink/[0.05] hover:text-ink lg:hidden"
+    >
+      <MagnifyingGlass size={18} />
+    </button>
+    <div
+      className={
+        mobile
+          ? 'fixed inset-x-0 top-14 z-50 border-b border-ink/[0.06] bg-bg p-3 lg:static lg:w-full lg:min-w-[160px] lg:max-w-md lg:border-0 lg:bg-transparent lg:p-0'
+          : 'relative hidden w-full min-w-[160px] max-w-md lg:block'
+      }
+    >
+    <div className="relative">
       <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
       <input
         ref={input}
@@ -134,7 +158,12 @@ function Search() {
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() =>
+          setTimeout(() => {
+            setOpen(false);
+            setMobile(false);
+          }, 150)
+        }
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             const v = q.trim();
@@ -145,14 +174,35 @@ function Search() {
         placeholder="Search token, contract or ticker"
         className="w-full rounded-xl border border-ink/[0.06] bg-surface py-2 pl-9 pr-10 text-sm outline-none placeholder:text-muted focus:border-ink/15"
       />
-      <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-ink/10 px-1.5 font-mono text-[10px] text-muted">/</kbd>
-      {open && q.trim().length >= 2 && results.length > 0 && (
-        <ul className="absolute inset-x-0 top-full mt-2 max-h-96 overflow-auto rounded-xl border border-ink/10 bg-surface-2 p-1 shadow-2xl">
+      <kbd className="absolute right-2.5 hidden lg:block top-1/2 -translate-y-1/2 rounded border border-ink/10 px-1.5 font-mono text-[10px] text-muted">/</kbd>
+      {open && showOpen && (
+        // A pasted contract the index has not seen yet: the token page reads it from the chain.
+        <ul className="absolute left-0 top-full mt-2 w-full min-w-[min(340px,calc(100vw-24px))] rounded-xl border border-ink/10 bg-surface-2 p-1 shadow-2xl">
+          <li>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => go(q.trim().toLowerCase())}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-ink/[0.05]"
+            >
+              <MagnifyingGlass size={18} className="text-muted" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Open this contract</span>
+                <span className="block truncate font-mono text-xs text-muted">{q.trim()}</span>
+              </span>
+              <span className="text-xs text-muted">↵</span>
+            </button>
+          </li>
+        </ul>
+      )}
+      {open && !showOpen && q.trim().length >= 2 && results.length > 0 && (
+        <ul className="absolute left-0 top-full mt-2 max-h-96 w-full min-w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-ink/10 bg-surface-2 p-1 shadow-2xl">
           {results.map((t) => (
             <li key={t.address}>
               <button
                 type="button"
-                onMouseDown={() => go(t.address)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => go(t.address)}
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-ink/[0.05]"
               >
                 <TokenAvatar t={t} size={28} />
@@ -169,5 +219,7 @@ function Search() {
         </ul>
       )}
     </div>
+    </div>
+    </>
   );
 }

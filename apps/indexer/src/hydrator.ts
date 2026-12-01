@@ -31,6 +31,11 @@ const BUDGET_PER_MIN = 20;
 /** Windows replayed, newest first, in seconds. */
 const WINDOWS_S = [30 * 60, 6 * 3600, 24 * 3600];
 const INIT = '0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438' as Hex;
+/** Emitters of the PONS launch events (ponsLaunch from the launcher, ponsV2Launch from the migrator). */
+const PONS_LAUNCHER = '0xe33e9e479df8802cb0866d5d05258bec4cf62948';
+const PONS_MIGRATOR = '0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e';
+/** No PONS launch event exists before this block (checked 2026-12-01: the first ones are in 27M-28M). */
+const PONS_FIRST_BLOCK = 27_000_000n;
 const V4_SWAP = '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f' as Hex;
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef' as Hex;
 const ADDRESS_CHUNK = 500;
@@ -114,13 +119,25 @@ export class TokenHydrator extends DurableObject<Env> {
       // token" returns every pool that uses it as a quote: thousands for a stock token.
       const isStock = STOCK.has(token);
       const quotes = [...CORE, ...(isStock ? [] : [...STOCK])];
+      // The public RPC caps the block range by filter shape: 10M blocks with one address and one value (or
+      // none) per topic, 100K with a list anywhere, 30K with no address. Every RPC call is paced, so the call
+      // count is what matters: a token side + a wildcard quote side is 2 scans (~13 calls each), filtered here
+      // to the quotes we price in. A stock token is a quote for thousands of pools, so it asks per core quote.
+      const quoteSet = new Set(quotes);
+      const pm = UNISWAP.v4.poolManager;
+      const initScans = isStock
+        ? quotes.map((q) => rpc.filteredLogs(0n, head, { address: pm, topics: q < token ? [INIT, null, topicOf(q), tok] : [INIT, null, tok, topicOf(q)] }))
+        : [
+            rpc.filteredLogs(0n, head, { address: pm, topics: [INIT, null, null, tok] }).then((l) => l.filter((x) => quoteSet.has(addrOf(x.topics[2]!)))),
+            rpc.filteredLogs(0n, head, { address: pm, topics: [INIT, null, tok, null] }).then((l) => l.filter((x) => quoteSet.has(addrOf(x.topics[3]!)))),
+          ];
+      const ponsFrom = head > PONS_FIRST_BLOCK ? PONS_FIRST_BLOCK : 0n;
       const [initLists, launches, firstTransfers] = await Promise.all([
-        Promise.all(
-          quotes.map((q) =>
-            rpc.filteredLogs(0n, head, { address: UNISWAP.v4.poolManager, topics: q < token ? [INIT, null, topicOf(q), tok] : [INIT, null, tok, topicOf(q)] }),
-          ),
-        ),
-        rpc.filteredLogs(0n, head, { topics: [PONS_LAUNCH_TOPICS, tok] }),
+        Promise.all(initScans),
+        Promise.all([
+          rpc.filteredLogs(ponsFrom, head, { address: PONS_LAUNCHER, topics: [TOPICS.ponsLaunch, tok] }),
+          rpc.filteredLogs(ponsFrom, head, { address: PONS_MIGRATOR, topics: [TOPICS.ponsV2Launch, tok] }),
+        ]).then((l) => l.flat()),
         rpc.filteredLogs(firstFrom, head, { address: token, topics: [TRANSFER] }),
       ]);
       const inits = initLists.flat();
