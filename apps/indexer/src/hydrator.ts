@@ -36,6 +36,8 @@ const PONS_LAUNCHER = '0xe33e9e479df8802cb0866d5d05258bec4cf62948';
 const PONS_MIGRATOR = '0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e';
 /** No PONS launch event exists before this block (checked 2026-12-01: the first ones are in 27M-28M). */
 const PONS_FIRST_BLOCK = 27_000_000n;
+/** ~1 day of 0.11s blocks: room for a token minted before its first pool or launch. */
+const HOLDER_MARGIN_BLOCKS = 800_000n;
 const V4_SWAP = '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f' as Hex;
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef' as Hex;
 const ADDRESS_CHUNK = 500;
@@ -145,6 +147,10 @@ export class TokenHydrator extends DurableObject<Env> {
       const v4Ids = [...new Set(inits.map((l) => l.topics[1]!.toLowerCase()))];
       const curves = [...new Set(launches.map((l) => addrOf(l.topics[2]!)))];
       const catalog = [...inits, ...launches];
+      // Where the holder replay starts when the creation lookup has no answer (it needs Alchemy; the public RPC
+      // has none): the earliest pool or launch we found, less ~1 day of blocks for a mint before the pool.
+      const firstSeen = catalog.reduce<bigint | null>((m, l) => (m == null || BigInt(l.blockNumber) < m ? BigInt(l.blockNumber) : m), null);
+      const holdersFrom = firstSeen == null ? null : { block: firstSeen > HOLDER_MARGIN_BLOCKS ? firstSeen - HOLDER_MARGIN_BLOCKS : 0n };
       const origin = await Promise.race([originP, new Promise<null>((r) => setTimeout(() => r(null), 1_000))]);
       const createdAt = origin?.time ? new Date(origin.time * 1000).toISOString() : null;
       const pairCandidates = new Set<string>();
@@ -199,7 +205,7 @@ export class TokenHydrator extends DurableObject<Env> {
           }
           // Hand the token to the poller now, so trades from here on stream live.
           const { cursor } = await pollerOf(this.env).adopt(token);
-          if (!wasTracked && cursor) await this.queueHolders(sql, token, BigInt(cursor), await originP);
+          if (!wasTracked && cursor) await this.queueHolders(sql, token, BigInt(cursor), (await originP) ?? holdersFrom);
           await this.env.METADATA_QUEUE.send({ kind: 'token-metadata', token });
           console.log(`hydrated ${meta.symbol} first window in ${Date.now() - t0}ms (${swaps.length} swaps)`);
         }

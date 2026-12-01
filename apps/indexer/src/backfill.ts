@@ -353,7 +353,13 @@ export class Backfiller extends DurableObject<Env> {
     if (!row) {
       // Live indexing owns every transfer from the first one it recorded: replay what came before.
       const [first] = await sql<{ b: string | null }[]>`select min(block)::text as b from transfers where token = ${token}`;
-      const origin = await rpc.tokenOrigin(token as Address);
+      // The creation lookup needs Alchemy; on the public RPC fall back to the token's earliest pool or launch
+      // we know, less ~1 day of blocks for a mint before it.
+      const origin =
+        (await rpc.tokenOrigin(token as Address)) ??
+        (await sql<{ b: string | null }[]>`select min(created_block)::text as b from pools where token = ${token}`.then(([p]) =>
+          p?.b ? { block: BigInt(p.b) > 800_000n ? BigInt(p.b) - 800_000n : 0n } : null,
+        ));
       if (!first?.b || !origin) {
         console.warn(`holders: skipped ${token} (${!first?.b ? 'no indexed transfers' : 'no origin'})`);
         await this.ctx.storage.put('holdersPending', pending.slice(1));
