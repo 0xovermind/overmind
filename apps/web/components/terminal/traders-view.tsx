@@ -3,8 +3,9 @@
 // The /traders page: the hive's smart wallets, ranked by realized profit on what they bought.
 import { SectionTabs } from '@/components/terminal/section-tabs';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { ArrowSquareOut, Copy, Check } from '@phosphor-icons/react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowSquareOut, Copy, Check, CaretDown, CaretUp } from '@phosphor-icons/react';
+import { createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type SortingState } from '@tanstack/react-table';
 import { API_URL } from '@/lib/api';
 import { short, usd } from '@/lib/format';
 import { iconSrc } from './bits';
@@ -67,6 +68,29 @@ function WalletCell({ w }: { w: string }) {
   );
 }
 
+const col = createColumnHelper<Trader>();
+const holdingUsd = (t: Trader) => t.holding.reduce((s, h) => s + (h.valueUsd || 0), 0);
+// Header classes per column; right-aligned numbers.
+const RIGHT = new Set(['realized', 'trades', 'last']);
+const COLUMNS = [
+  col.accessor('rank', { id: 'rank', header: '#', cell: (c) => <span className="font-mono text-muted">{c.getValue()}</span> }),
+  col.accessor('wallet', { id: 'wallet', header: 'Wallet', enableSorting: false, cell: (c) => <WalletCell w={c.getValue()} /> }),
+  col.accessor('realizedUsd', { id: 'realized', header: 'Realized', sortDescFirst: true, cell: (c) => <span className="font-mono font-semibold text-[#3ddc97]">+{usd(c.getValue())}</span> }),
+  col.accessor('trades', { id: 'trades', header: 'Trades', sortDescFirst: true, cell: (c) => <span className="whitespace-nowrap font-mono text-muted">{c.getValue()} · {c.row.original.tokens} tok</span> }),
+  col.accessor((t) => t.best?.realizedUsd ?? 0, { id: 'best', header: 'Best trade', sortDescFirst: true, cell: (c) => (c.row.original.best ? <Chip t={c.row.original.best} value={`+${usd(c.row.original.best.realizedUsd)}`} /> : <span className="text-muted">—</span>) }),
+  col.accessor(holdingUsd, {
+    id: 'holding',
+    header: 'Holding now',
+    sortDescFirst: true,
+    cell: (c) => (
+      <div className="flex flex-wrap gap-1.5">
+        {c.row.original.holding.length ? c.row.original.holding.map((h) => <Chip key={h.address} t={h} value={usd(h.valueUsd)} />) : <span className="text-muted">Nothing open</span>}
+      </div>
+    ),
+  }),
+  col.accessor((t) => (t.lastTradeAt ? Date.parse(t.lastTradeAt) : 0), { id: 'last', header: 'Last trade', sortDescFirst: true, cell: (c) => <span className="whitespace-nowrap text-xs text-muted">{ago(c.row.original.lastTradeAt)}</span> }),
+];
+
 export function TradersView() {
   const [rows, setRows] = useState<Trader[] | null>(null);
   const [err, setErr] = useState(false);
@@ -86,6 +110,9 @@ export function TradersView() {
     const t = setInterval(load, 60_000);
     return () => { live = false; clearInterval(t); };
   }, []);
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const data = useMemo(() => rows ?? [], [rows]);
+  const table = useReactTable({ data, columns: COLUMNS, state: { sorting }, onSortingChange: setSorting, getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), getRowId: (t) => t.wallet });
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
@@ -98,33 +125,36 @@ export function TradersView() {
       <div className="mt-6 overflow-x-auto rounded-2xl border border-ink/[0.06] bg-surface">
         <table className="w-full min-w-[860px] text-sm">
           <thead>
-            <tr className="border-b border-ink/[0.06] text-left text-xs text-muted">
-              <th className="px-4 py-3 font-medium">#</th>
-              <th className="px-4 py-3 font-medium">Wallet</th>
-              <th className="px-4 py-3 text-right font-medium">Realized</th>
-              <th className="px-4 py-3 text-right font-medium">Trades</th>
-              <th className="px-4 py-3 font-medium">Best trade</th>
-              <th className="px-4 py-3 font-medium">Holding now</th>
-              <th className="px-4 py-3 text-right font-medium">Last trade</th>
-            </tr>
+            {table.getHeaderGroups().map((g) => (
+              <tr key={g.id} className="border-b border-ink/[0.06] text-left text-xs text-muted">
+                {g.headers.map((h) => {
+                  const dir = h.column.getIsSorted();
+                  const can = h.column.getCanSort();
+                  return (
+                    <th key={h.id} className={`px-4 py-3 font-medium ${RIGHT.has(h.id) ? 'text-right' : ''}`} aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined}>
+                      {can ? (
+                        <button type="button" onClick={h.column.getToggleSortingHandler()} className={`inline-flex items-center gap-1 transition hover:text-ink ${dir ? 'text-ink' : ''}`}>
+                          {flexRender(h.column.columnDef.header, h.getContext())}
+                          {dir === 'asc' ? <CaretUp size={11} weight="bold" /> : dir === 'desc' ? <CaretDown size={11} weight="bold" /> : <CaretDown size={11} className="opacity-30" />}
+                        </button>
+                      ) : (
+                        flexRender(h.column.columnDef.header, h.getContext())
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            ))}
           </thead>
           <tbody>
             {rows === null ? (
               err ? <tr><td colSpan={7} className="px-4 py-10 text-center text-muted">Could not load the traders. Retrying…</td></tr> : [0, 1, 2, 3, 4, 5].map((i) => <tr key={i}><td colSpan={7} className="px-4 py-3"><div className="skel h-6 w-full rounded-lg" /></td></tr>)
             ) : (
-              rows.map((t) => (
-                <tr key={t.wallet} className="border-b border-ink/[0.04] last:border-0">
-                  <td className="px-4 py-3 font-mono text-muted">{t.rank}</td>
-                  <td className="px-4 py-3"><WalletCell w={t.wallet} /></td>
-                  <td className="px-4 py-3 text-right font-mono font-semibold text-[#3ddc97]">+{usd(t.realizedUsd)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-muted">{t.trades} · {t.tokens} tok</td>
-                  <td className="px-4 py-3">{t.best ? <Chip t={t.best} value={`+${usd(t.best.realizedUsd)}`} /> : <span className="text-muted">—</span>}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {t.holding.length ? t.holding.map((h) => <Chip key={h.address} t={h} value={usd(h.valueUsd)} />) : <span className="text-muted">Nothing open</span>}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right text-xs text-muted">{ago(t.lastTradeAt)}</td>
+              table.getRowModel().rows.map((r) => (
+                <tr key={r.id} className="border-b border-ink/[0.04] last:border-0">
+                  {r.getVisibleCells().map((c) => (
+                    <td key={c.id} className={`px-4 py-3 ${RIGHT.has(c.column.id) ? 'text-right' : ''}`}>{flexRender(c.column.columnDef.cell, c.getContext())}</td>
+                  ))}
                 </tr>
               ))
             )}

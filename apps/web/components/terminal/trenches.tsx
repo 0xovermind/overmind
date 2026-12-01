@@ -25,6 +25,7 @@ import { trenchesColumnSpec, trenchesSpec, type TrenchesState } from '@/lib/feed
 import type { Delta } from '@/lib/feed/protocol';
 import { useNow } from '@/lib/now';
 import dynamic from 'next/dynamic';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { tradingAvailable } from '@/components/trade/flag';
 
 import { migrateQuickBuyToUsd, QUICK_USD_PRESETS, updateSettings, useSettings } from '@/lib/settings';
@@ -429,6 +430,18 @@ function ColumnPanel({
 }) {
   const [showFilters, setShowFilters] = useState(false);
   const Icon = col.icon;
+  // Only the rows in view are mounted; the spacer keeps the full scroll height. Rows differ in height (flags,
+  // socials), so each one is measured once it renders.
+  const listRef = useRef<HTMLUListElement>(null);
+  const virt = useVirtualizer({
+    count: tokens.length,
+    getScrollElement: () => listRef.current,
+    estimateSize: () => 140,
+    overscan: 4,
+    getItemKey: (i) => tokens[i]!.address,
+  });
+  // The slide-in animation is for rows arriving live, not for rows scrolled back into view.
+  const scrolled = useRef(false);
   const n = activeCount(filters);
   return (
     <section className={`col-in flex min-h-0 flex-col overflow-hidden rounded-2xl border border-ink/[0.07] bg-surface ${className}`}>
@@ -488,22 +501,32 @@ function ColumnPanel({
       </div>
       {showFilters && <FilterBar value={filters} onChange={onFilters} />}
       <ul
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        ref={listRef}
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
         onMouseEnter={() => onPause(true)}
         onMouseLeave={() => onPause(false)}
+        onScroll={() => (scrolled.current = true)}
       >
-        {tokens.map((t) => (
-          <Row
-            key={t.address}
-            t={t}
-            col={col.id}
-            serverNow={serverNow}
-            flashAt={flashed.get(t.address) ?? 0}
-            enter={entering.has(t.address)}
-            quick={quick}
-            quick2={quick2}
-          />
-        ))}
+        {tokens.length > 0 && <li aria-hidden className="pointer-events-none" style={{ height: virt.getTotalSize() }} />}
+        {virt.getVirtualItems().map((v) => {
+          const t = tokens[v.index]!;
+          return (
+            <Row
+              key={t.address}
+              t={t}
+              col={col.id}
+              serverNow={serverNow}
+              flashAt={flashed.get(t.address) ?? 0}
+              enter={entering.has(t.address)}
+              quick={quick}
+              quick2={quick2}
+              vIndex={v.index}
+              vTop={v.start}
+              measure={virt.measureElement}
+              animate={!scrolled.current}
+            />
+          );
+        })}
         {!tokens.length && (
           <li className="grid h-40 place-items-center px-6 text-center text-sm text-muted">
             {total ? 'Nothing matches these filters.' : (
@@ -640,6 +663,10 @@ const Row = memo(function Row({
   enter,
   quick,
   quick2,
+  vIndex,
+  vTop,
+  measure,
+  animate = true,
 }: {
   t: TokenCard;
   col: Column;
@@ -648,6 +675,11 @@ const Row = memo(function Row({
   enter: boolean;
   quick: number;
   quick2: number;
+  /** Virtual list position (index, offset) and the virtualizer's measuring ref. */
+  vIndex?: number;
+  vTop?: number;
+  measure?: (el: Element | null) => void;
+  animate?: boolean;
 }) {
   const created = ts(t.created_at);
   const ref = useRef<HTMLLIElement>(null);
@@ -680,7 +712,15 @@ const Row = memo(function Row({
     !!t.airdropped && t.airdropped > 10 && `${t.airdropped} fake holders`,
   ].filter(Boolean) as string[];
   return (
-    <li ref={ref} className="trench-row row-in relative overflow-hidden border-b border-ink/[0.05] transition-colors hover:border-ink/[0.1]">
+    <li
+      ref={(el) => {
+        ref.current = el;
+        measure?.(el);
+      }}
+      data-index={vIndex}
+      style={vTop != null ? { position: 'absolute', top: vTop, left: 0, right: 0 } : undefined}
+      className={`trench-row ${animate ? 'row-in' : ''} relative overflow-hidden border-b border-ink/[0.05] transition-colors hover:border-ink/[0.1]`}
+    >
       {/* Keyed by the update time, so the flash replays on each change and fades out on its own. */}
       {flashAt > 0 && <span key={flashAt} className="trench-flash pointer-events-none absolute inset-0" />}
       <div className="group relative px-3 pb-2.5 pt-3 transition-colors hover:bg-ink/[0.03] sm:px-4 md:px-5">

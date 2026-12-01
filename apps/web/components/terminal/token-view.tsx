@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Drawer } from 'vaul';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CaretLeft, CaretRight, Check, CheckCircle, Copy, Info, Lightning, Warning, WarningOctagon } from '@phosphor-icons/react';
 import { API_URL, type Candle, type SignalReason, type TokenDetail } from '@/lib/api';
 import { ageLong, compact, dateTimeUtc, dateUtc, dexscreenerUrl, EXPLORER, quoteLabel, LAUNCHPAD_LABEL, nf, pct, pctSigned, price, short, usd, usdSigned } from '@/lib/format';
@@ -130,6 +130,9 @@ export function TokenView({
   const pro = useSettings().proMode;
   const desktop = useMediaQuery('(min-width: 1024px)');
   const [sheet, setSheet] = useState<'buy' | 'sell' | null>(null);
+  // The side the sheet last opened on: its content stays while the close animation runs.
+  const lastSide = useRef<'buy' | 'sell' | null>(null);
+  if (sheet) lastSide.current = sheet;
   const trading = tradingAvailable(t.address);
   const tradeToken = {
     address: t.address as `0x${string}`,
@@ -304,9 +307,10 @@ export function TokenView({
           </div>
         </div>
       )}
-      {sheet && !desktop && (
-        <Sheet onClose={() => setSheet(null)}>
-          <SimpleTrade token={tradeToken} priceUsd={priceNow} initialSide={sheet} position={position} />
+      {!desktop && (
+        <Sheet open={!!sheet} onClose={() => setSheet(null)} title={`Trade ${tradeToken.symbol}`}>
+          {/* Keyed by side, so Buy and Sell each open on their own tab; kept mounted while the sheet slides away. */}
+          {lastSide.current && <SimpleTrade key={lastSide.current} token={tradeToken} priceUsd={priceNow} initialSide={lastSide.current} position={position} />}
         </Sheet>
       )}
     </div>
@@ -349,27 +353,22 @@ function useMediaQuery(query: string) {
   return match;
 }
 
-/** Bottom sheet for the trade card on phones. */
-function Sheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
-  return createPortal(
-    <div className="fixed inset-0 z-[70] flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Trade">
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/60" />
-      <div className="relative max-h-[92vh] overflow-y-auto rounded-t-3xl bg-bg p-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-ink/15" />
-        {children}
-      </div>
-    </div>,
-    document.body,
+/** Bottom sheet for the trade card on phones (Vaul: drag to resize, swipe down or tap outside to close). */
+function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+  return (
+    <Drawer.Root open={open} onOpenChange={(o) => !o && onClose()}>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-[70] bg-black/60" />
+        <Drawer.Content
+          aria-describedby={undefined}
+          className="fixed inset-x-0 bottom-0 z-[71] flex max-h-[92vh] flex-col rounded-t-3xl bg-bg outline-none [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))]"
+        >
+          <Drawer.Title className="sr-only">{title}</Drawer.Title>
+          <Drawer.Handle className="!mb-2 !mt-2.5 !h-1 !w-10 !bg-ink/15" />
+          <div className="min-h-0 overflow-y-auto px-2 pb-2">{children}</div>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
   );
 }
 
