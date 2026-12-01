@@ -101,7 +101,18 @@ partner.use('*', async (c, next) => {
   }
   if (!name) return c.json({ error: 'unauthorized', message: 'API key required (Authorization: Bearer <key>). Holders get one at overmind.ink/pro.' }, 401, PRIVATE);
   if (overLimit(name, perMin)) return c.json({ error: 'rate_limited', message: `Up to ${perMin} requests per minute.` }, 429, { ...PRIVATE, 'retry-after': '60' });
+  who.set(c.req.raw, { partner: !name.startsWith('dk_'), perMin });
   await next();
+});
+
+/** Who the request's key belongs to, set by the middleware above. */
+const who = new WeakMap<Request, { partner: boolean; perMin: number }>();
+
+/** GET /partner/me: what this key unlocks (the browser extension reads it to turn on holder alerts). */
+partner.get('/me', (c) => {
+  const w = who.get(c.req.raw);
+  const tier = !w ? null : w.partner ? 'partner' : w.perMin >= (DATA_API_LIMITS.queen ?? 120) ? 'queen' : 'pro';
+  return c.json({ tier, perMinute: w?.perMin ?? 0 }, 200, PRIVATE);
 });
 
 partner.get('/trending', async (c) =>
