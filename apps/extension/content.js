@@ -89,6 +89,13 @@
     .list a { display: flex; justify-content: space-between; gap: 8px; padding: 5px 6px; margin: 0 -6px; border-radius: 7px; color: #ececf1; text-decoration: none; font: 11.5px ui-monospace, Menlo, monospace; }
     .list a:hover { background: rgba(255,255,255,.07); }
     .list .r { color: #3ddc97; }
+    .seats { display: grid; gap: 6px; margin-top: 7px; max-height: 230px; overflow-y: auto; padding-right: 3px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
+    .seat { display: flex; gap: 7px; align-items: flex-start; font-size: 11.5px; line-height: 1.35; color: rgba(236,236,241,.85); }
+    .seat img { width: 15px; height: 15px; flex: none; margin-top: 1px; }
+    .st { font: 700 9.5px ui-monospace, Menlo, monospace; padding: 1px 5px; border-radius: 4px; margin-left: 3px; }
+    .watch { margin-left: auto; background: none; border: 1px solid rgba(255,255,255,.16); color: #ececf1; border-radius: 999px; padding: 3px 8px; font: 600 12px/1 Inter, system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+    .watch + a.open { margin-left: 6px; } a.open { white-space: nowrap; }
+    .watch.on { background: rgba(250,203,14,.14); border-color: rgba(250,203,14,.5); color: #facb0e; }
     .ai { font-size: 12px; line-height: 1.45; color: rgba(236,236,241,.86); max-height: 230px; overflow-y: auto; padding-right: 4px; }
     .ai p { margin: 0 0 6px; }
     .btn { display: block; width: 100%; margin-top: 4px; border: 0; border-radius: 9px; padding: 8px; font: 600 12px Inter, system-ui, sans-serif; background: #ececf1; color: #0b0b0f; cursor: pointer; }
@@ -114,7 +121,7 @@
 
   // ---------- state ----------
   let host, root, current = null, token = null, timer = null, collapsed = false, pos = null, dragging = false, pending = null;
-  let tab = null, state = {}, wallets = null, ai = null, labels = { smart: {}, snipers: new Set() }, labelsFor = null;
+  let tab = null, state = {}, wallets = null, ai = null, council = null, watching = false, labels = { smart: {}, snipers: new Set() }, labelsFor = null;
   const DEFAULT = PONS ? { top: 14, right: 24 } : { top: 108, right: 352 };
   try { pos = JSON.parse(localStorage.getItem('overmind-pos') || 'null'); } catch {}
   try { collapsed = sessionStorage.getItem('overmind-collapsed') === '1'; } catch {}
@@ -173,6 +180,16 @@
       <div class="sub">Among the top ${wallets.holders} holders. Smart, dev and sniper wallets are also labelled in the page's lists.</div>
       ${list ? `<div class="list">${list}</div>` : ''}`;
   }
+  function councilPane() {
+    if (!council) return `<div class="sub">Five Overmind agents read this token from their own data and vote: smart money, Telegram calls, risk, the chart, and a contrarian.</div><button class="btn" data-council>Call the council</button>`;
+    if (council.loading) return `<div class="sub muted">The council meets…</div>`;
+    if (council.error) return `<div class="sub muted">The council is busy. Try again in a minute.</div><button class="btn" data-council>Try again</button>`;
+    const T = { bullish: ['#3ddc97', 'BULL'], bearish: ['#ff5d6c', 'BEAR'], neutral: ['#9a9aa6', '—'] };
+    const v = council.verdict, vc = v === 'bullish' ? '#3ddc97' : v === 'bearish' ? '#ff5d6c' : '#c9c9d2';
+    const head = v === 'split' ? `Split ${council.bullish}–${council.bearish}` : `${Math.max(council.bullish, council.bearish)}–${Math.min(council.bullish, council.bearish)} ${v}`;
+    const seats = council.seats.map((x) => { const [c, w] = T[x.stance] ?? T.neutral; return `<div class="seat"><img src="${chrome.runtime.getURL(`agents/${x.key}.svg`)}" alt=""><span><b>${esc(x.name.replace('The ', ''))}</b><span class="st" style="color:${c};background:${c}22">${w}</span> ${esc(x.line)}</span></div>`; }).join('');
+    return `<div class="row"><span class="verdict" style="color:${vc};text-transform:capitalize">${head}</span></div><div class="seats">${seats}</div><div class="sub" style="font-size:10.5px">Stances from on-chain data, words by AI · not advice</div>`;
+  }
   function aiPane() {
     if (!ai) return `<div class="sub">A plain-English read of this token from on-chain data: hive, risk, holders, recent signals.</div><button class="btn" data-ai>Explain this token</button>`;
     if (ai.loading) return `<div class="sub muted">Overmind AI is reading the chain…</div>`;
@@ -200,9 +217,9 @@
       tab = tab ?? (hasScore ? 'hive' : 'safety');
       const riskCol = (RISK[state.safety?.risk] ?? [])[1];
       const s = hasScore ? Math.round(state.consensus.score) : null;
-      const tabs = [['hive', 'Hive', hasScore ? color(s) : null], ['safety', 'Safety', riskCol], ['wallets', 'Wallets', null], ['ai', 'AI', null]]
+      const tabs = [['hive', 'Hive', hasScore ? color(s) : null], ['safety', 'Safety', riskCol], ['wallets', 'Wallets', null], ['council', 'Council', null], ['ai', 'AI', null]]
         .map(([id, name, dot]) => `<button data-tab="${id}" class="${tab === id ? 'on' : ''}">${name}${dot ? `<span class="dot" style="background:${dot}"></span>` : ''}</button>`).join('');
-      const pane = { hive: hivePane, safety: safetyPane, wallets: walletsPane, ai: aiPane }[tab]();
+      const pane = { hive: hivePane, safety: safetyPane, wallets: walletsPane, council: councilPane, ai: aiPane }[tab]();
       const v = overmindVerdict(state.consensus, state.safety, MIN_VOTERS);
       body = `<div class="vline ${v.tone}"><span class="vi">${v.icon}</span><span>${esc(v.text)}</span></div>
         <div class="tabs">${tabs}</div><div class="pane">${pane}</div>
@@ -211,7 +228,7 @@
     root.innerHTML = `<style>${CSS}</style>
       <div class="card ${state.fresh ? 'in' : ''}">
         <div class="top"><span class="logo">${LOGO(16)}</span><span class="brand">Overmind</span>
-          <a class="open" href="${link}" target="_blank" rel="noopener">Open ↗</a><button class="x" title="Minimise">–</button></div>
+          ${token ? `<button class="watch ${watching ? 'on' : ''}" data-watch title="Get a browser alert when smart money flips on this token">${watching ? '★' : '☆'}</button>` : ''}<a class="open" href="${link}" target="_blank" rel="noopener">Open ↗</a><button class="x" title="Minimise">–</button></div>
         ${body}
       </div>
       <div class="tip" hidden></div>`;
@@ -225,6 +242,8 @@
     root.querySelector('.x').onclick = () => { collapsed = true; try { sessionStorage.setItem('overmind-collapsed', '1'); } catch {} render(); };
     for (const b of root.querySelectorAll('[data-tab]')) b.onclick = () => { tab = b.dataset.tab; if (tab === 'wallets' && !wallets) loadWallets(); render(); };
     const aiBtn = root.querySelector('[data-ai]'); if (aiBtn) aiBtn.onclick = loadAi;
+    const cBtn = root.querySelector('[data-council]'); if (cBtn) cBtn.onclick = loadCouncil;
+    const wBtn = root.querySelector('[data-watch]'); if (wBtn) wBtn.onclick = async () => { const r = await ask({ type: 'watch', token, on: !watching }); if (r.ok) { watching = r.watch.includes(token); render(); } };
   }
 
   // ---------- data ----------
@@ -233,6 +252,7 @@
     if (current !== t.key) return; // the user moved on to another token meanwhile
     if (!res.ok) { state = { error: true, fresh }; return render(); }
     token = res.token;
+    if (fresh) { const st = await ask({ type: 'settings' }); watching = !!st.ok && (st.watch ?? []).includes(token); }
     state = { consensus: res.consensus, safety: res.safety, deployer: res.deployer, fresh };
     render();
     if (token && labelsFor !== token) { labelsFor = token; loadLabels(); }
@@ -248,6 +268,12 @@
     const r = await ask({ type: 'explain', token: k });
     if (k !== token) return;
     ai = r.ok && r.text ? { text: r.text } : { error: true }; render();
+  }
+  async function loadCouncil() {
+    const k = token; council = { loading: true }; render();
+    const r = await ask({ type: 'council', token: k });
+    if (k !== token) return;
+    council = r.ok && r.seats?.length ? r : { error: true }; render();
   }
   async function loadLabels() {
     const k = token;
@@ -334,7 +360,7 @@
     const t = target();
     if (!t) { if (current) unmount(); return; }
     if (t.key !== current) {
-      current = t.key; token = t.token ?? null; tab = null; wallets = null; ai = null; labels = { smart: labels.smart, snipers: new Set() };
+      current = t.key; token = t.token ?? null; tab = null; wallets = null; ai = null; council = null; labels = { smart: labels.smart, snipers: new Set() };
       clearInterval(timer);
       state = { loading: true, fresh: true }; render();
       load(t, true);

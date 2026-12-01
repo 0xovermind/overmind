@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Overmind: smart money on every token",
   "short_name": "Overmind",
-  "version": "0.6.1",
-  "description": "Smart money and a safety check for every Robinhood Chain token, right on Pons and DexScreener.",
+  "version": "0.7.0",
+  "description": "Smart money, safety and an AI Council for Robinhood Chain tokens: on Pons and DexScreener, and next to contracts on X and Telegram.",
   "homepage_url": "https://overmind.ink",
   "icons": {
     "16": "icons/16.png",
@@ -30,6 +30,30 @@
         "content.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://web.telegram.org/*"
+      ],
+      "js": [
+        "social.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["agents/*.svg"],
+      "matches": [
+        "https://ponsfamily.com/*",
+        "https://www.ponsfamily.com/*",
+        "https://dexscreener.com/*",
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://web.telegram.org/*"
+      ]
     }
   ],
   "action": {
@@ -43,6 +67,9 @@
     }
   },
   "permissions": [
-    "activeTab"
+    "activeTab",
+    "storage",
+    "alarms",
+    "notifications"
   ]
 }

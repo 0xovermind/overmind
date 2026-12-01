@@ -95,10 +95,13 @@ async function home() {
     <div class="grid2">${tile(buy[0], 'Top buy')}${tile(sell[0], 'Top dump')}</div>
     ${s0 ? `<div class="card"><div class="label">Latest signal</div>
       <div class="row" data-token="${s0.token}" style="margin:8px -12px -8px">${icon(s0, 'sm')}<div class="main"><div class="t">$${esc(s0.symbol)} <span class="${tone(s0.score)}" style="font-size:12px">→ ${esc(s0.side)}</span></div><div class="s">${ago(s0.at)} · ${s0.voters} smart wallets</div></div><div class="v ${tone(s0.score)}">${signed(s0.score)}</div></div></div>` : ''}
+    <div class="card" id="trend"><div class="risk"><b>Smart money buying now</b><span class="chips" style="margin:0 0 0 auto;gap:4px">${['1h', '6h', '24h'].map((w) => `<button data-w="${w}" class="${trendWin === w ? 'on' : ''}" style="height:24px;padding:0 9px;font-size:11px">${w}</button>`).join('')}</span></div><div id="trendList" style="margin-top:6px"><div class="muted" style="font-size:12px">Reading…</div></div></div>
     <div class="grid2">
       <div class="card quick" id="qDna"><svg viewBox="0 0 24 24"><path d="M7 3c0 6 10 6 10 12s-10 6-10 6M17 3c0 6-10 6-10 12M8 7h8M8 17h8"/></svg>Wallet DNA</div>
       <div class="card quick" id="qFeed"><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>All signals</div></div></div>`;
   $('#qFeed').onclick = () => go('feed');
+  for (const b of document.querySelectorAll('#trend [data-w]')) b.onclick = () => { trendWin = b.dataset.w; for (const x of document.querySelectorAll('#trend [data-w]')) x.classList.toggle('on', x === b); loadTrend(); };
+  loadTrend();
   $('#qDna').onclick = () => dnaSheet('');
   $('#q').addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter') return;
@@ -108,6 +111,16 @@ async function home() {
     const known = await json(`${API}/tokens/${a}`).then(() => true).catch(() => false);
     known ? openToken(a) : dnaSheet(a);
   });
+}
+
+let trendWin = '6h';
+async function loadTrend() {
+  const w = trendWin, r = await ask({ type: 'trending', window: w });
+  const el = $('#trendList'); if (!el || w !== trendWin) return;
+  const rows = (r.tokens ?? []).slice(0, 5);
+  const fresh = (t) => t.first_smart_at && Date.now() / 1000 - t.first_smart_at < 86400;
+  el.innerHTML = rows.length ? rows.map((t) => `<div class="row" data-token="${t.token}" style="margin:0 -12px">${icon(t, 'sm')}<div class="main"><div class="t">${esc(t.symbol)}${fresh(t) ? ' <span class="pill" style="font-size:9px;padding:1px 5px;color:#34d399">NEW</span>' : ''}</div><div class="s">${t.buyers} in · ${t.sellers} out · ${money(t.market_cap_usd)}</div></div><div class="v ${t.net_usd >= 0 ? 'up' : 'down'}" style="font-size:13px">${t.net_usd >= 0 ? '+' : '−'}${money(Math.abs(t.net_usd))}</div></div>`).join('')
+    : `<div class="muted" style="font-size:12px">Smart money is quiet ${w === '1h' ? 'this hour' : 'right now'}.</div>`;
 }
 
 // ---------- Radar ----------
@@ -224,7 +237,25 @@ async function token() {
     <div class="card"><div class="risk"><span class="dot" style="background:${rc}"></span><b>${rl}</b><span class="muted" style="margin-left:auto;font-size:12px">inner ring</span></div>
       ${f ? `<div class="why">Top 10 hold ${Math.round(f.top10Pct ?? 0)}% · snipers ${Math.round(f.snipersPct ?? 0)}% · bundle ${Math.round(f.bundledPct ?? 0)}% · dev rugs ${f.dev?.rugs ?? 0}${reasons ? `<br>${reasons}` : ''}</div>` : ''}</div>
     <div class="card ai" id="ai"><div class="risk"><b>Overmind AI</b></div><button class="btn ghost" id="explain" style="width:100%;margin-top:12px">Explain this token</button></div>
+    <div class="card" id="council"><div class="risk"><b>AI Council</b><span class="muted" style="margin-left:auto;font-size:11px">5 agents vote</span></div><button class="btn ghost" id="callCouncil" style="width:100%;margin-top:12px">Call the council</button></div>
+    <button class="btn ghost" id="watchBtn" style="width:100%">☆ Watch: alert me when smart money flips</button>
     <div class="grid2"><a class="btn primary" href="${pons(r.token)}">Open on Pons</a><a class="btn ghost" href="https://overmind.ink/token/${r.token}?ref=extension">Full read</a></div></div>`;
+  const st = await ask({ type: 'settings' });
+  let watching = !!st.ok && (st.watch ?? []).includes(r.token);
+  const paintWatch = () => { $('#watchBtn').textContent = watching ? '★ Watching: alerts on' : '☆ Watch: alert me when smart money flips'; $('#watchBtn').style.color = watching ? '#facb0e' : ''; };
+  paintWatch();
+  $('#watchBtn').onclick = async () => { const w = await ask({ type: 'watch', token: r.token, on: !watching }); if (w.ok) { watching = w.watch.includes(r.token); paintWatch(); } };
+  $('#callCouncil').onclick = async () => {
+    $('#council').innerHTML = `<div class="risk"><b>AI Council</b></div><div class="muted" style="margin-top:10px">The council meets…</div>`;
+    const k = await ask({ type: 'council', token: r.token });
+    const T = { bullish: ['#34d399', 'BULL'], bearish: ['#f87171', 'BEAR'], neutral: ['#8b8b96', '—'] };
+    const head = !k.ok ? '' : k.verdict === 'split' ? `Split ${k.bullish}–${k.bearish}` : `${Math.max(k.bullish, k.bearish)}–${Math.min(k.bullish, k.bearish)} ${k.verdict}`;
+    const vcol = k.verdict === 'bullish' ? '#34d399' : k.verdict === 'bearish' ? '#f87171' : '#8b8b96';
+    const seats = k.ok && k.seats?.length
+      ? k.seats.map((x) => { const [c, w] = T[x.stance] ?? T.neutral; return `<div style="display:flex;gap:8px;margin-top:9px;font-size:12px;line-height:1.4"><img src="agents/${x.key}.svg" style="width:16px;height:16px;flex:none" alt=""><span><b>${esc(x.name.replace('The ', ''))}</b> <span style="font:700 9.5px var(--mono);color:${c}">${w}</span> ${esc(x.line)}</span></div>`; }).join('')
+      : '<p class="muted">Busy right now. Try again in a minute.</p>';
+    $('#council').innerHTML = `<div class="risk"><b>AI Council</b><span style="margin-left:auto;font-size:12px;font-weight:700;text-transform:capitalize;color:${vcol}">${esc(head)}</span></div>${seats}`;
+  };
   $('#explain').onclick = async () => {
     $('#ai').innerHTML = `<div class="risk"><b>Overmind AI</b></div><div class="muted" style="margin-top:10px">Reading the chain…</div>`;
     const a = await ask({ type: 'explain', token: r.token });
@@ -256,6 +287,35 @@ function dnaSheet(prefill) {
   if (prefill) run();
 }
 $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') $('#sheet').hidden = true; });
+
+// ---------- Alerts and settings ----------
+async function settingsSheet() {
+  $('#sheet').hidden = false;
+  const draw = async (msg) => {
+    const s = await ask({ type: 'settings' });
+    if (!s.ok) return;
+    const t = s.key ? await ask({ type: 'tier', key: s.key }) : { tier: null };
+    const tierLine = !s.key ? 'Free: alerts when smart money flips on a token you watch.'
+      : t.tier === 'queen' || t.tier === 'partner' ? 'Queen: flips, AI Council changes, and tokens smart money just found.'
+      : t.tier === 'pro' ? 'Hive Pro: flips and AI Council changes on your watchlist.'
+      : `Key not active: ${esc(t.error ?? 'hold 1M $OVHIVE')}`;
+    const list = s.watch.length
+      ? s.watch.map((a) => `<div class="row" style="margin:0 -12px" data-token="${a}"><div class="main"><div class="t" style="font-family:var(--mono);font-size:12px">${a.slice(0, 8)}…${a.slice(-6)}</div></div><button class="btn ghost" data-unwatch="${a}" style="height:26px;padding:0 10px;font-size:11px">Remove</button></div>`).join('')
+      : '<div class="muted" style="font-size:12px;margin-top:6px">Star a token with Watch on its card or the Token screen.</div>';
+    $('#sheetBody').innerHTML = `<div class="handle"></div><div class="label">Alerts</div>
+      <label class="risk" style="margin-top:12px;cursor:pointer"><input type="checkbox" id="al" ${s.alerts ? 'checked' : ''}> <b>Browser alerts</b><span class="muted" style="margin-left:auto;font-size:11px">checked every 5 min</span></label>
+      <div class="muted" style="font-size:12px;margin-top:6px">${tierLine}</div>
+      <div class="label" style="margin-top:16px">Holder key (optional)</div>
+      <label class="search" style="margin-top:8px"><input id="k" placeholder="om_… from overmind.ink/pro" spellcheck="false" value="${esc(s.key)}"></label>
+      <div class="muted" style="font-size:11px;margin-top:6px">Hold 1M $OVHIVE (Hive Pro) or 10M (Queen), create a Data API key at <a href="https://overmind.ink/pro">overmind.ink/pro</a> and paste it here. It stays in this browser.${msg ? ` <b>${esc(msg)}</b>` : ''}</div>
+      <div class="label" style="margin-top:16px">Watchlist · ${s.watch.length}</div>${list}`;
+    $('#al').onchange = async (e) => { await chrome.storage.local.set({ alerts: e.target.checked }); };
+    $('#k').onchange = async (e) => { const v = e.target.value.trim(); if (v && !/^om_[a-z0-9]{40}$/.test(v)) return draw('That is not an om_ key.'); await chrome.storage.local.set({ key: v }); draw(v ? 'Saved.' : 'Removed.'); };
+    for (const b of document.querySelectorAll('[data-unwatch]')) b.onclick = async (e) => { e.stopPropagation(); await ask({ type: 'watch', token: b.dataset.unwatch, on: false }); draw(); };
+  };
+  draw();
+}
+$('#gear').onclick = settingsSheet;
 
 // open on the Token screen when this tab is a token page, otherwise on Home
 tabToken().then((t) => go(t ? 'token' : 'home'));
