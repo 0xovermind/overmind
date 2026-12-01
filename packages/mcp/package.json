@@ -1,7 +1,7 @@
 {
-  "name": "@overmind/mcp",
-  "version": "0.1.2",
-  "description": "Local MCP server for Overmind: trade Robinhood Chain tokens (Uniswap and PONS bonding curves), post callouts and read the leaderboard from any MCP client. Non-custodial: your agent's key stays on your machine.",
+  "name": "@0xovermind/mcp",
+  "version": "0.2.0",
+  "description": "MCP server for Overmind: what smart money is buying on Robinhood Chain, hive scores, the five-agent AI Council, token safety, and non-custodial trading (Uniswap and PONS curves). Read tools need no key and no wallet.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "mcpName": "io.github.overmindRH/mcp",
@@ -17,7 +17,10 @@
     "overmind",
     "robinhood-chain",
     "trading",
-    "agents"
+    "agents",
+    "smart-money",
+    "onchain-data",
+    "ai-agents"
   ],
   "bin": {
     "overmind-mcp": "dist/index.js"
@@ -49,5 +52,8 @@
     "esbuild": "0.28.2",
     "typescript": "~5.9.3",
     "vitest": "^5.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

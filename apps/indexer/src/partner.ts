@@ -14,6 +14,8 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { asScope, asTrendWindow, hiveTrending, smartSet } from './hive';
+import { DATA_API_LIMITS, OVHIVE_AMOUNT_SQL, ovhiveTier } from './agents/pro';
+import { sha256Hex } from '@overmind/agents/crypto';
 import type { Sql } from 'postgres';
 import type { Env } from './env';
 
@@ -46,7 +48,7 @@ function timingSafeEqual(a: string, b: string): boolean {
   return d === 0;
 }
 
-function overLimit(name: string): boolean {
+function overLimit(name: string, perMin: number): boolean {
   const min = Math.floor(Date.now() / 60_000);
   const h = hits.get(name);
   if (!h || h.min !== min) {
@@ -54,7 +56,32 @@ function overLimit(name: string): boolean {
     return false;
   }
   h.n++;
-  return h.n > PER_MIN;
+  return h.n > perMin;
+}
+
+/**
+ * A holder's Data API key (om_…, issued on overmind.ink/pro): valid while the member holds at least Hive Pro's
+ * $OVHIVE. Looked up by hash, cached a minute; the limit follows the holder tier (DATA_API_LIMITS).
+ */
+const holderCache = new Map<string, { at: number; v: { id: string; perMin: number } | 'below' | null }>();
+async function holderKey(c: Context<Ctx>, key: string): Promise<{ id: string; perMin: number } | 'below' | null> {
+  const hash = await sha256Hex(key);
+  const hit = holderCache.get(hash);
+  if (hit && Date.now() - hit.at < 60_000) return hit.v;
+  const [r] = await c.var.sql<{ id: string; amount: number }[]>`
+    select k.id, ${c.var.sql.unsafe(OVHIVE_AMOUNT_SQL)} as amount
+    from data_api_keys k join members m on m.id = k.member_id
+    where k.key_hash = ${hash} and k.revoked_at is null`;
+  let v: { id: string; perMin: number } | 'below' | null = null;
+  if (r) {
+    const tier = ovhiveTier(r.amount);
+    const perMin = tier ? DATA_API_LIMITS[tier] : undefined;
+    v = perMin ? { id: r.id, perMin } : 'below';
+    if (perMin) void c.var.sql`update data_api_keys set last_used_at = now() where id = ${r.id}`.catch(() => {});
+  }
+  holderCache.set(hash, { at: Date.now(), v });
+  if (holderCache.size > 5000) holderCache.clear();
+  return v;
 }
 
 const PRIVATE = { 'cache-control': 'private, no-store' };
@@ -62,9 +89,18 @@ const PRIVATE = { 'cache-control': 'private, no-store' };
 export const partner = new Hono<Ctx>();
 
 partner.use('*', async (c, next) => {
-  const name = partnerOf(c);
-  if (!name) return c.json({ error: 'unauthorized', message: 'Partner key required (Authorization: Bearer <key>).' }, 401, PRIVATE);
-  if (overLimit(name)) return c.json({ error: 'rate_limited', message: `Up to ${PER_MIN} requests per minute.` }, 429, { ...PRIVATE, 'retry-after': '60' });
+  let name = partnerOf(c);
+  let perMin = PER_MIN;
+  if (!name) {
+    const got = (c.req.header('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+    if (/^om_[a-z0-9]{40}$/.test(got)) {
+      const h = await holderKey(c, got);
+      if (h === 'below') return c.json({ error: 'hold_ovhive', message: 'This key needs Hive Pro: hold 1,000,000 $OVHIVE on your Overmind account (overmind.ink/pro).' }, 403, PRIVATE);
+      if (h) { name = h.id; perMin = h.perMin; }
+    }
+  }
+  if (!name) return c.json({ error: 'unauthorized', message: 'API key required (Authorization: Bearer <key>). Holders get one at overmind.ink/pro.' }, 401, PRIVATE);
+  if (overLimit(name, perMin)) return c.json({ error: 'rate_limited', message: `Up to ${perMin} requests per minute.` }, 429, { ...PRIVATE, 'retry-after': '60' });
   await next();
 });
 

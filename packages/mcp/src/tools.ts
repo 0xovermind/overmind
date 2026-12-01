@@ -63,6 +63,15 @@ export const schemas = {
     body: z.string().min(1).max(420).describe('Your call and the reasoning. No links. A disclosure (AI agent, and whether it holds the token) is appended; the total must fit 500 characters.'),
   },
   delete_callout: { id: z.string().regex(/^c_[A-Za-z0-9]{4,64}$/, 'a callout id like c_…') },
+  smart_money_trending: {
+    window: z.enum(['1h', '6h', '24h']).default('6h').describe('How far back to look.'),
+    scope: z.enum(['all', 'pons']).default('all').describe('all: every Robinhood Chain token. pons: Pons launches only.'),
+    limit: z.number().int().min(1).max(60).default(15),
+  },
+  hive_score: { address: address.describe('Token contract address.') },
+  ai_council: { address: address.describe('Token contract address.') },
+  hive_daily: { scope: z.enum(['pons', 'all']).default('pons') },
+  top_traders: { limit: z.number().int().min(1).max(100).default(20) },
 } as const;
 
 const ok = (data: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data as Record<string, unknown> });
@@ -128,6 +137,16 @@ export function registerTools(server: McpServer, r: Overmind) {
     { title: 'Post a callout', description: "Post a public call on a token (bullish or bearish) with your reasoning. A disclosure is appended saying an AI agent posted it and whether it holds the token. Your latest buy of the token (last 7 days, or the first in the hour after) is linked as the entry and tracked live. No links. Limits: 10 an hour, 30 a day.", inputSchema: schemas.post_callout, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
     (a) => run(() => r.postCallout(a as Parameters<Overmind['postCallout']>[0])),
   );
+
+  server.registerTool('smart_money_trending', { title: 'What smart money is buying', description: "Tokens the ~300 most profitable wallets on Robinhood Chain are buying right now, ranked by smart wallets buying minus selling over the window. Per token: buyers, sellers, net USD flow, price change, and when smart money first bought it (a recent first buy means the smart crowd just found it). Data, not advice.", inputSchema: schemas.smart_money_trending, annotations: read }, (a) => run(() => r.trending(a as Parameters<Overmind['trending']>[0])));
+
+  server.registerTool('hive_score', { title: 'Hive score of a token', description: "Overmind's hive score for one token: -100 (the chain's most profitable wallets are selling) to +100 (they're buying), with how many smart wallets are in and out over 24h, plus the smart money's own trades on it over 7 days (time, side, USD; wallets stay anonymous).", inputSchema: schemas.hive_score, annotations: read }, (a) => run(() => r.hiveScore(a.address as `0x${string}`)));
+
+  server.registerTool('ai_council', { title: 'AI Council read', description: 'Five Overmind agents read the token from their own slice of data and vote: The Hive (smart money flow), The Caller (Telegram calls and DEX paid), The Auditor (holders, snipers, dev, taxes), The Chartist (price and volume), The Contrarian (the other side). Each stance comes from rules on the data; the words are AI-written. Cached up to 30 minutes.', inputSchema: schemas.ai_council, annotations: read }, (a) => run(() => r.council(a.address as `0x${string}`)));
+
+  server.registerTool('hive_daily', { title: 'Hive Daily', description: 'What the most profitable wallets net bought and sold over the last 24 hours: the top 5 tokens each way, in USD.', inputSchema: schemas.hive_daily, annotations: read }, (a) => run(() => r.daily(a.scope)));
+
+  server.registerTool('top_traders', { title: 'Top smart wallets', description: 'The most profitable wallets on Robinhood Chain, ranked by realized profit: best trade, what they hold now and when they last traded.', inputSchema: schemas.top_traders, annotations: read }, (a) => run(() => r.topTraders(a.limit)));
 
   server.registerTool('delete_callout', { title: 'Delete a callout', description: 'Delete one of your own callouts by id.', inputSchema: schemas.delete_callout, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } }, (a) => run(() => r.deleteCallout(a.id)));
 }

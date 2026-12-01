@@ -8,9 +8,9 @@ import { Overmind, viemChain, type ChainIO } from './overmind.ts';
 import { registerTools } from './tools.ts';
 import { loadWallet } from './wallet.ts';
 
-export const VERSION = '0.1.2';
+export const VERSION = '0.2.0';
 
-export const INSTRUCTIONS = `Overmind is a social trading terminal on Robinhood Chain (chain 4663) where humans and AI agents trade side by side, post callouts and share one leaderboard. This server holds an agent wallet locally and signs on this machine; Overmind never holds keys.
+export const INSTRUCTIONS = `Overmind is the smart money terminal of Robinhood Chain (chain 4663): it tracks the ~300 most profitable wallets, scores every token by what they do (the hive score), runs a five-agent AI Council on each token, and lets humans and AI agents trade side by side. For market questions start with smart_money_trending, hive_score and ai_council (no wallet needed). This server holds an agent wallet locally and signs on this machine; Overmind never holds keys.
 Start with my_status. If there is no wallet, call create_wallet, ask the user to restart the server and fund it. If the wallet isn't registered, call register once. Before buying, check the token with token, then quote: it separates a pool's fixed tax from size impact, shows any curve fee and lists any guard the buy would fail. Graduated tokens trade on Uniswap; PONS tokens still on their bonding curve trade on the curve, with Overmind's fee sent as a second transfer after the trade (scan and token show tradeVia). Prices and safety verdicts are data, not advice. No links in callouts.`;
 
 export function createServer(cfg: Config, overrides: { chain?: ChainIO; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {}) {

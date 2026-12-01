@@ -6,6 +6,7 @@ import { Rpc } from '../rpc';
 import { asScope, hiveHistory } from '../hive';
 import { hiveSignals } from '../signals-hive';
 import { fail, privyProfile, type Ctx, type C } from './http';
+import { randomId, sha256Hex } from '@overmind/agents/crypto';
 
 export const OVHIVE = '0x53d38ba0c217cd4d1f74a36503731023fcd7f358';
 /** Default threshold in whole tokens; PRO_MIN_OVHIVE overrides it. */
@@ -86,4 +87,52 @@ pro.get('/hive/:address/history', async (c) => {
   const address = c.req.param('address').toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(address)) throw fail(422, 'invalid_address', 'Not a token address.');
   return c.json({ points: await hiveHistory(c.var.sql, address, days) }, 200, PRIVATE);
+});
+
+// ---- Data API keys (holders) ---------------------------------------------------------------------
+// A Hive Pro holder issues one personal key for the Overmind Data API (/partner/*: smart trade history and
+// trending). The key works while the member still holds: partner.ts re-reads their $OVHIVE on use.
+
+/** Requests per minute on the Data API, by holder tier. Below Pro the key stops working. */
+export const DATA_API_LIMITS: Partial<Record<OvhiveTier, number>> = { pro: 30, queen: 120 };
+
+const keyPrefix = (k: string) => `${k.slice(0, 7)}…${k.slice(-4)}`;
+
+/** GET /v1/me/data-key: the member's live key (prefix only), and what their holdings give them. */
+pro.get('/me/data-key', async (c) => {
+  const s = await proStatus(c);
+  const memberId = c.var.viewer.member?.id;
+  const tier = ovhiveTier(s.balance);
+  const [k] = memberId
+    ? await c.var.sql<{ prefix: string; created_at: Date; last_used_at: Date | null }[]>`
+        select prefix, created_at, last_used_at from data_api_keys where member_id = ${memberId} and revoked_at is null order by created_at desc limit 1`
+    : [];
+  return c.json({
+    tier, balance: s.balance, perMinute: (tier && DATA_API_LIMITS[tier]) ?? 0,
+    key: k ? { prefix: k.prefix, createdAt: k.created_at, lastUsedAt: k.last_used_at } : null,
+  }, 200, PRIVATE);
+});
+
+/** POST /v1/me/data-key: issue a new key (the old one stops working). Hive Pro only. The key is shown once. */
+pro.post('/me/data-key', async (c) => {
+  const s = await proStatus(c);
+  if (!s.pro) throw fail(403, 'pro_required', `Hold ${s.threshold.toLocaleString('en-US')} $OVHIVE for a Data API key.`);
+  const memberId = c.var.viewer.member?.id;
+  if (!memberId) throw fail(403, 'not_member', 'Finish signing up on Overmind first.');
+  const key = `om_${randomId(40)}`;
+  const hash = await sha256Hex(key);
+  await c.var.sql.begin(async (tx) => {
+    await tx`update data_api_keys set revoked_at = now() where member_id = ${memberId} and revoked_at is null`;
+    await tx`insert into data_api_keys (id, member_id, key_hash, prefix) values (${`dk_${randomId(14)}`}, ${memberId}, ${hash}, ${keyPrefix(key)})`;
+  });
+  const tier = ovhiveTier(s.balance);
+  return c.json({ key, prefix: keyPrefix(key), tier, perMinute: (tier && DATA_API_LIMITS[tier]) ?? 0 }, 201, PRIVATE);
+});
+
+/** DELETE /v1/me/data-key: revoke the member's key. */
+pro.delete('/me/data-key', async (c) => {
+  await proStatus(c);
+  const memberId = c.var.viewer.member?.id;
+  if (memberId) await c.var.sql`update data_api_keys set revoked_at = now() where member_id = ${memberId} and revoked_at is null`;
+  return c.json({ ok: true }, 200, PRIVATE);
 });

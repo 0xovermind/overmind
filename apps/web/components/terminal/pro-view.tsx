@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { auth, useAuth } from '@/lib/auth';
 import { loadPro, OVHIVE_BUY_URL, PRO_MIN_DEFAULT, usePro } from '@/lib/pro';
+import { DataKey } from './data-key';
 
 const n0 = (n: number) => Math.round(n).toLocaleString('en-US');
 
@@ -54,6 +55,7 @@ const COMPARE: [string, string, string][] = [
   ['Follow wallets', '—', 'Every move, every minute'],
   ['Overmind AI read', 'Shared, refreshed every 30 min', 'Fresh on demand + Ask the hive'],
   ['AI Council (5 agents)', 'Shared, refreshed every 30 min', 'Called on demand'],
+  ['Data API key', '—', '30 req/min (Queen: 120)'],
   ['Badge on your calls', 'By holdings', '🧠 Hive Pro'],
 ];
 
@@ -146,6 +148,8 @@ export function ProView() {
             </div>
           ))}
         </section>
+
+        <DataKey />
 
         <section className="mt-4 overflow-hidden rounded-2xl border border-ink/[0.07] bg-surface">
           <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-3 border-b border-ink/[0.07] px-5 py-3 font-mono text-[11px] uppercase tracking-[0.1em] text-muted">

@@ -525,6 +525,53 @@ export class Overmind {
 
   // ------------------------------------------------------------------ reads (no wallet needed)
 
+  /** Smart money trending (indexer /hive/trending). */
+  async trending(i: { window: '1h' | '6h' | '24h'; scope: 'all' | 'pons'; limit: number }) {
+    const r = await this.d.api<{ window: string; scope: string; smart_wallets: number; tokens: Record<string, unknown>[] }>('GET', '/hive/trending', { auth: false, query: { window: i.window, scope: i.scope, limit: i.limit } });
+    return {
+      window: r.window, scope: r.scope, smartWallets: r.smart_wallets,
+      tokens: r.tokens.map((t) => ({ address: t.token, symbol: t.symbol, mcapUsd: t.market_cap_usd, smartBuyers: t.buyers, smartSellers: t.sellers, netUsd: t.net_usd, score: t.score, priceChangePct: t.change_pct, firstSmartBuyAt: t.first_smart_at ? new Date(Number(t.first_smart_at) * 1000).toISOString() : null })),
+      link: 'https://overmind.ink/trending',
+    };
+  }
+
+  /** The hive score and the smart money's trades on one token. */
+  async hiveScore(address: Address) {
+    const a = address.toLowerCase();
+    const [h, t] = await Promise.all([
+      this.d.api<{ consensus: Record<string, unknown> | null }>('GET', `/hive/${a}`, { auth: false }),
+      this.d.api<{ trades: { time: number; side: string; usd: number }[] }>('GET', `/hive/${a}/trades`, { auth: false, query: { days: 7 } }).catch(() => ({ trades: [] as { time: number; side: string; usd: number }[] })),
+    ]);
+    const c = h.consensus;
+    const buys = t.trades.filter((x) => x.side === 'buy'), sells = t.trades.filter((x) => x.side === 'sell');
+    const sum = (xs: { usd: number }[]) => Math.round(xs.reduce((s, x) => s + x.usd, 0));
+    return {
+      address: a,
+      score: c?.score ?? null, smartBuyers24h: c?.smart_buyers ?? 0, smartSellers24h: c?.smart_sellers ?? 0, voters: c?.voters ?? 0,
+      note: c && Number(c.voters) >= 3 ? null : 'Thin read: fewer than 3 smart wallets or calls.',
+      smartTrades7d: { buys: buys.length, buyUsd: sum(buys), sells: sells.length, sellUsd: sum(sells), latest: t.trades.slice(-10).map((x) => ({ at: new Date(x.time * 1000).toISOString(), side: x.side, usd: Math.round(x.usd) })) },
+      link: `https://overmind.ink/token/${a}`,
+    };
+  }
+
+  /** The AI Council's read (indexer /v1/ai/council). */
+  async council(address: Address) {
+    const a = address.toLowerCase();
+    const c = await this.d.api<{ symbol: string; verdict: string; bullish: number; bearish: number; seats: { name: string; stance: string; line: string }[]; at: string }>('GET', `/v1/ai/council/${a}`, { auth: false });
+    return { address: a, symbol: c.symbol, verdict: c.verdict, bullish: c.bullish, bearish: c.bearish, seats: c.seats.map((s) => ({ agent: s.name, stance: s.stance, line: s.line })), at: c.at, link: `https://overmind.ink/token/${a}` };
+  }
+
+  /** Hive Daily: the smart set's biggest net buys and sells over 24h. */
+  async daily(scope: 'pons' | 'all') {
+    return this.d.api<unknown>('GET', '/hive/daily', { auth: false, query: { scope, limit: 5 } });
+  }
+
+  /** The top smart wallets by realized profit. */
+  async topTraders(limit: number) {
+    const r = await this.d.api<{ traders: unknown[] }>('GET', '/traders', { auth: false, query: { limit } });
+    return { traders: r.traders, link: 'https://overmind.ink/traders' };
+  }
+
   async scan(i: { column: 'new' | 'almost' | 'migrated'; limit: number }) {
     const r = await this.d.api<{ tokens: { address: string; symbol: string; name?: string; status?: string; launchpad?: string | null; price_usd?: number | null; market_cap_usd?: number | null; liquidity_usd?: number | null; volume_24h_usd?: number | null; holders?: number | null; risk?: string | null; buy_tax_bps?: number | null; sell_tax_bps?: number | null }[] }>('GET', `/tokens`, { auth: false, query: { column: i.column } });
     return {
